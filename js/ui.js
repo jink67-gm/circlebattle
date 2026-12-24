@@ -62,7 +62,8 @@ const UI = (function () {
 
   // 탄약 칸: 캐릭터마다 탄약 수가 다름 (블래스터 3 · 메딕 6 …)
   function buildAmmoPips(n) {
-    if (el.ammoPips.length === n) return;
+    const unl = typeof UNLIMITED_AMMO !== 'undefined' && UNLIMITED_AMMO;
+    if (el.ammoPips.length === n && el.ammoBar.classList.contains('unlimited') === unl) return;
     el.ammoBar.innerHTML = '';
     el.ammoPips = [];
     for (let i = 0; i < n; i++) {
@@ -73,6 +74,7 @@ const UI = (function () {
       el.ammoPips.push(pip);
     }
     el.ammoBar.dataset.n = n;
+    el.ammoBar.classList.toggle('unlimited', typeof UNLIMITED_AMMO !== 'undefined' && UNLIMITED_AMMO); // 기지 파괴: ∞ + 쿨타임
     delete last.ammo;
   }
 

@@ -366,6 +366,10 @@ body.spectating #hud-bottom { display: none; }
   box-shadow: 0 0 8px rgba(255, 255, 255, 0.6);
 }
 .ammo-pip.full .ammo-fill { background: #fff; }
+/* 기지 파괴: 탄약 무제한 — ∞ 표시 + 다음 발 쿨타임이 차오름 */
+#ammo-bar.unlimited .ammo-pip { width: 30px; position: relative; border-radius: 12px; }
+#ammo-bar.unlimited .ammo-pip::after { content: '∞'; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+  font-weight: 900; font-size: 17px; color: #1a1433; line-height: 1; }
 #ammo-bar.shake { animation: ammo-shake 0.3s; border-color: #ff6b8a; }
 @keyframes ammo-shake {
   0%, 100% { transform: translateX(0); }
