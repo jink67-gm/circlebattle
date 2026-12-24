@@ -58,12 +58,14 @@ const CHARACTERS = {
         { r: 3, damage: 25, knockback: 1.8 },
         { r: 3, damage: 30, knockback: 3.0 }, // MAX: 범위는 LV2 그대로(교실 피드백), 피해·밀어내기만 강해짐
       ] },
-    // 궁극기 (LEVEL 2 해금 · LEVEL 3 강화): 짧게 모은 뒤 큰 에너지탄이 직선으로 날아감 — 여러 명 관통 + 밀어냄 (벽에서는 멈춤)
-    //   한 번에 쓰러뜨리지 못하게 피해는 상대 최대 체력의 60%를 넘지 않음 (즉사 불가)
-    ultimate: { name: '메가 에너지 캐논', desc: '0.5초 모은 뒤 큰 에너지탄 발사 · 여러 명 관통 · 뒤로 밀어냄',
+    // 궁극기 (교실 피드백: 레인저 레일건과 너무 비슷 → 바꿈): 「에너지 노바」
+    //   조준 없이 바로 — 몸에 에너지를 0.6초 모았다가 내 둘레로 크게 터짐 (원 안 상대 피해 + 바깥으로 날려 버림)
+    //   + 사방으로 에너지탄 여러 발이 퍼져 나감 (멀리 있는 상대도 맞을 수 있음). 원 피해는 상대 최대 체력의 60%까지
+    //   적진 한가운데로 뛰어들어 쓰는 돌격형 궁극기
+    ultimate: { name: '에너지 노바', desc: '0.6초 모은 뒤 내 둘레로 크게 폭발 · 원 안 상대 피해 + 멀리 날려 버림 · 사방으로 에너지탄 발사',
       levels: [
-        { charge: 0.5, damage: 42, range: 16, width: 0.7, speed: 24, knockback: 2.2 },
-        { charge: 0.5, damage: 52, range: 20, width: 0.85, speed: 26, knockback: 3.0 },
+        { charge: 0.6, r: 4.5, damage: 40, knockback: 3.2, bolts: 12, boltDamage: 10, boltRange: 9 },
+        { charge: 0.6, r: 5.5, damage: 50, knockback: 4.0, bolts: 16, boltDamage: 12, boltRange: 10 },
       ] },
     accent: '#ff6b8a', emblem: 'diamond',
   },
@@ -97,14 +99,16 @@ const CHARACTERS = {
     accent: '#ffd84d', emblem: 'shield',
   },
   medic: {
-    id: 'medic', name: '메딕', role: '지원형', tagline: '약하지만 많이 쏘는 지원형',
+    id: 'medic', name: '메딕', role: '지원형', tagline: '치유 스프레이로 친구는 회복, 상대는 공격',
     hp: 95, speed: 4.8,
     // 새 STEP 4: 스킬이 잠겨 있어도 팀에 도움이 되도록 — 메딕 둘레 3m 안의 우리 팀(메딕 자신은 빼고)이 1초에 1.5씩 회복
     passive: { name: '회복 오라', r: 3, healPerSec: 1.5 },
     // 새 STEP 4: 스킬이 잠긴 경기 초반에 너무 약해서 탄 10 → 12 (+ 회복 오라)
     // PNG 캐릭터 적용: 탄약이 가장 많고(6발) 빨리 차지만 한 발은 약함 (12 → 9, 충전 1.3 → 0.95초) — 빠른 견제
     // 공격 보강: 너무 약해 견제가 안 됨 → 한 발 9 → 11, 탄 속도 14 → 16 (블래스터보다는 약하게)
-    attack: { name: '에너지탄', damage: 11, range: 10, reloadSec: 0.95, ammo: 6, shape: 'bolt', speed: 16, size: 0.17 },
+    // 교실 피드백(6차): 기본 공격을 치유 스프레이로 — 부채꼴로 뿌려 우리 팀은 heal 만큼 회복, 상대 팀은 피해 (여러 명 한 번에)
+    //   사거리가 짧은 대신 넓게 퍼지고 친구를 치료할 수 있음 (메딕 자신은 회복되지 않음)
+    attack: { name: '치유 스프레이', damage: 10, heal: 8, range: 5, reloadSec: 0.95, ammo: 6, shape: 'wave', speed: 11, size: 0.3, spreadDeg: 55 },
     // 교실 피드백(5차): 약화(디버프)는 없앰 — 회복에만 집중
     special: { name: '회복존', type: 'heal', castRange: 9, cost: 25,
       desc: '원 안의 우리 팀 체력을 매초 회복',

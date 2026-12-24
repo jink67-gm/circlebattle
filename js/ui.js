@@ -229,8 +229,8 @@ const UI = (function () {
     el.ulBtn.classList.remove('just');
     void el.ulBtn.offsetWidth;
     el.ulBtn.classList.add('just');
-    // 방향을 조준하는 궁극기 (블래스터·가디언·매그넷·봄버·레인저)
-    const aimed = ['blaster', 'guardian', 'magnet', 'bomber', 'ranger'].indexOf(p.charId) !== -1;
+    // 방향을 조준하는 궁극기 (가디언·매그넷·봄버·레인저) — 블래스터 에너지 노바는 바로 터짐
+    const aimed = ['guardian', 'magnet', 'bomber', 'ranger'].indexOf(p.charId) !== -1;
     const verb = p.charId === 'guardian' ? '돌진' : '발사';
     showToast('ULTIMATE READY!', Ultimate.def(p.charId).name + ' · ' +
       (document.body.classList.contains('touch-mode')

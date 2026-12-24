@@ -136,7 +136,7 @@ const Game = (function () {
       startMatch({
         mode: 'practice',
         viewMode: params.get('view') === CONFIG.TEACHER_ROLES.SPECTATE ? 'spectate' : 'play',
-        me: { id: 'me', nick: '나', team: 'SOLAR', charId: 'blaster', slot: 2 },
+        me: { id: 'me', nick: '나', team: 'SOLAR', charId: CHARACTERS[params.get('char')] ? params.get('char') : 'blaster', slot: 2 },
         countdown: 0,
       });
     } else {
@@ -514,6 +514,7 @@ const Game = (function () {
 
     // 탄은 모양만 날아감 (벽 불꽃도 여기서). 맞힘·피해는 교사 기기가 알려 줌
     Projectiles.update(state.projectiles, dt, allTargets(), state.areas).forEach((ev) => {
+      if (ev.type === 'heal') return; // 치유 스프레이 회복은 교사 기기가 정함
       if (ev.type === 'expire') {
         burstLook(ev); // 봄버 폭탄이 끝까지 날아가 터지는 모습
       } else if (ev.type === 'wall') {
@@ -1182,6 +1183,7 @@ const Game = (function () {
   // 기지 파괴 모드에서 base.js 가 게임에 부탁하는 일
   const baseHooks = {
     damagePlayer: (t, dmg, color) => applyDamage(t, dmg, null, t.x, t.y - 0.3, color, 'base'),
+    damageTurret: (id, dmg, x, y, color) => damageTurret(id, dmg, x, y, color, null), // 타워·미니언이 엔지니어 터렛을 때림
     effect: (e) => addEffect(e),
     uiAll: (fn, ...args) => uiAll(fn, ...args),
     endGame: (team, reason) => endGame(team, reason),
@@ -1202,6 +1204,7 @@ const Game = (function () {
   function handleProjectileEvent(ev) {
     const color = CHARACTERS[ev.charId].accent;
     if (ev.type === 'boom') { shellBoom(ev); return; }
+    if (ev.type === 'heal') { handleSkillEvent(ev); return; } // 메딕 치유 스프레이가 친구에게 닿음
     if (ev.type === 'expire') { burst(ev, null); return; } // 봄버 폭탄: 끝까지 날아가면 펑
     if (ev.type === 'wall') {
       // local: 벽 불꽃은 학생 기기도 스스로 그리므로 보내지 않음
@@ -1592,7 +1595,7 @@ const Game = (function () {
     const angle = aim.kind === 'cancel' ? p.facing : ultAngle(p, aim.kind === 'self' ? { kind: 'tap' } : aim);
     const pv = { charId: p.charId, team: p.team, x: p.x, y: p.y, angle, ready: Ultimate.canUse(p) === 'ok',
       cancel: aim.kind === 'cancel', name: st.name, r: 0, range: 0, width: 0, endDist: 0 };
-    if (p.charId === 'blaster' || p.charId === 'ranger') {
+    if (p.charId === 'ranger') {
       pv.range = st.range;
       pv.width = st.width;
       const x1 = p.x + Math.cos(angle) * st.range, y1 = p.y + Math.sin(angle) * st.range;

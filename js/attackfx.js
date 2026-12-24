@@ -154,7 +154,51 @@ const AttackFx = (function () {
   };
 
   // 가디언 충격파: 두꺼운 금빛 호 2겹 + 앞으로 튀는 먼지
+  // 메딕 치유 스프레이: 부채꼴로 퍼지는 초록 안개 + 반짝이는 십자 물방울
+  function drawSpray(c, b, team) {
+    const half = b.spread / 2, acc = CHARACTERS.medic.accent;
+    const k = Math.min(1, b.traveled / b.range);
+    const R = b.traveled;
+    c.save();
+    c.globalAlpha *= 1 - k * 0.65;
+    // 안개 부채꼴 (가운데가 진하고 끝으로 갈수록 옅음)
+    const g = c.createRadialGradient(b.originX, b.originY, 0.2, b.originX, b.originY, Math.max(0.5, R));
+    g.addColorStop(0, ha('#eafff2', 0.05));
+    g.addColorStop(0.6, ha(acc, 0.22));
+    g.addColorStop(1, ha(acc, 0.42));
+    c.fillStyle = g;
+    c.beginPath();
+    c.moveTo(b.originX, b.originY);
+    c.arc(b.originX, b.originY, Math.max(0.3, R), b.angle - half, b.angle + half);
+    c.closePath();
+    c.fill();
+    // 앞쪽 물결 테두리
+    c.strokeStyle = ha('#d8ffe6', 0.8);
+    c.lineWidth = 0.08;
+    c.lineCap = 'round';
+    c.beginPath(); c.arc(b.originX, b.originY, Math.max(0.3, R), b.angle - half * 0.95, b.angle + half * 0.95); c.stroke();
+    // 물방울 알갱이 (일부는 + 모양)
+    const n = lite ? 7 : 14;
+    for (let i = 0; i < n; i++) {
+      const f = ((i * 0.618) % 1);
+      const a = b.angle - half + f * half * 2;
+      const r = R * (0.45 + ((i * 0.37 + R * 0.9) % 1) * 0.55);
+      const x = b.originX + Math.cos(a) * r, y = b.originY + Math.sin(a) * r;
+      if (i % 4 === 0) {
+        c.strokeStyle = '#ffffff';
+        c.lineWidth = 0.05;
+        c.beginPath(); c.moveTo(x - 0.1, y); c.lineTo(x + 0.1, y); c.moveTo(x, y - 0.1); c.lineTo(x, y + 0.1); c.stroke();
+      } else {
+        c.fillStyle = i % 2 ? ha(acc, 0.9) : ha('#c9fff0', 0.9);
+        c.beginPath(); c.arc(x, y, 0.05 + (i % 3) * 0.025, 0, TAU); c.fill();
+      }
+    }
+    c.restore();
+    return true;
+  }
+
   function drawWave(c, b, team) {
+    if (b.charId === 'medic') return drawSpray(c, b, team);
     if (b.charId !== 'guardian') return false;
     const half = b.spread / 2, acc = CHARACTERS.guardian.accent;
     const k = Math.min(1, b.traveled / b.range);

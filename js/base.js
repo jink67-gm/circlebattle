@@ -291,9 +291,19 @@ const BaseMode = (function () {
       best = o; bestD = d; bestP = prio;
     };
     S.minions.forEach((o) => consider(o, 0));
+    // 엔지니어 터렛도 미니언처럼 노림 (교실 피드백: 터렛이 타워·미니언에게 안 맞았음)
+    (state.areas || []).forEach((a) => {
+      if (a.kind !== 'turret' || a.dead || a.team === me.team) return;
+      consider(turretTarget(a), 0);
+    });
     state.players.forEach((o) => { if (!(h.hidden && h.hidden(o, me.team))) consider(o, structFirst ? 0 : 1); });
     S.structs.forEach((o) => { if (vulnerable(o)) consider(o, 2); }); // 아직 보호 중인 억제기·코어는 노리지 않음
     return best;
+  }
+
+  // 터렛을 노릴 때 쓰는 껍데기 (alive 는 터렛이 부서지면 false)
+  function turretTarget(a) {
+    return { turret: a, id: a.id, team: a.team, x: a.x, y: a.y, radius: CONFIG.SKILL_FX.TURRET_BODY, get alive() { return !a.dead; } };
   }
 
   function updateMinion(m, state, dt, h) {
@@ -320,7 +330,9 @@ const BaseMode = (function () {
           m.fireT = 0;
           m.tx = t.x; m.ty = t.y;
           const mul = m.sup ? B.SUPER.damage : 1;
-          if (t.pseudo) {
+          if (t.turret) {
+            if (h.damageTurret) h.damageTurret(t.turret.id, Math.round(M.dmgStruct * 1.5 * mul), t.x, t.y, CONFIG.TEAMS[m.team].color);
+          } else if (t.pseudo) {
             if (vulnerable(t)) hitPseudo(t, Math.round((t.pseudo === 'struct' ? M.dmgStruct : M.damage) * mul), h);
           } else {
             h.damagePlayer(t, Math.round(M.damage * mul), CONFIG.TEAMS[m.team].color);
@@ -384,7 +396,8 @@ const BaseMode = (function () {
     s.cd = C.interval;
     s.fireT = 0;
     s.tx = t.x; s.ty = t.y;
-    if (t.pseudo) hitPseudo(t, C.dmgMinion, h);
+    if (t.turret) { if (h.damageTurret) h.damageTurret(t.turret.id, C.dmgMinion, t.x, t.y, CONFIG.TEAMS[s.team].color); }
+    else if (t.pseudo) hitPseudo(t, C.dmgMinion, h);
     else h.damagePlayer(t, C.dmgPlayer, CONFIG.TEAMS[s.team].color);
   }
 

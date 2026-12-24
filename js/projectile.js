@@ -55,6 +55,7 @@ const Projectiles = (function () {
       speed: atk.speed,
       size: atk.size,
       spread: (atk.spreadDeg || 0) * Math.PI / 180,
+      heal: atk.heal || 0,       // 메딕 치유 스프레이: 우리 팀을 이만큼 회복
       range,
       splash: atk.splash || 0,   // 포격: 떨어진 자리 피해 반지름
       traveled: start,           // 출발점(캐릭터 중심)에서 온 거리
@@ -249,6 +250,21 @@ const Projectiles = (function () {
       events.push({ type: 'hit', targetId: p.id, ownerId: b.ownerId, damage: b.damage,
         x: p.x - dx / (d || 1) * p.radius, y: p.y - dy / (d || 1) * p.radius,
         team: b.team, charId: b.charId });
+    }
+
+    // 메딕 치유 스프레이: 부채꼴 안 우리 팀 친구 회복 (나·건물·미니언 제외, 한 명당 한 번)
+    if (b.heal > 0) for (const p of players) {
+      if (p.team !== b.team || p.id === b.ownerId || p.pseudo || p.alive === false || b.hitIds.indexOf(p.id) !== -1) continue;
+      const dx = p.x - b.originX, dy = p.y - b.originY;
+      const d = Math.hypot(dx, dy);
+      if (d - p.radius > b.traveled) continue;
+      let diff = Math.abs(Math.atan2(dy, dx) - b.angle);
+      if (diff > Math.PI) diff = Math.PI * 2 - diff;
+      const edge = d > p.radius ? Math.asin(p.radius / d) : Math.PI;
+      if (diff > half + edge) continue;
+      if (Collision.lineBlocked(b.originX, b.originY, p.x, p.y)) continue;
+      b.hitIds.push(p.id);
+      events.push({ type: 'heal', targetId: p.id, ownerId: b.ownerId, amount: b.heal, x: p.x, y: p.y, team: b.team, charId: b.charId, spray: true });
     }
 
     // 새 STEP 3: 부채꼴 안의 상대 터렛

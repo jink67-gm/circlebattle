@@ -184,8 +184,13 @@ const Ultimate = (function () {
     const base = { id: 'u' + (nextId++), ownerId: p.id, team: p.team, charId: p.charId, lv, age: 0, x: p.x, y: p.y, angle };
     let u = null;
 
-    if (p.charId === 'blaster' || p.charId === 'ranger') {
-      // 모으는 동안은 블래스터 자리를 따라가고, 다 모으면 그 자리에서 직선으로 발사
+    if (p.charId === 'blaster') {
+      // 에너지 노바: 0.6초 동안 몸에 에너지를 모음 (블래스터를 따라감) → 내 둘레로 폭발 + 사방으로 에너지탄
+      u = { ...base, kind: 'nova', charge: st.charge, r: st.r, damage: st.damage, knockback: st.knockback,
+        bolts: st.bolts, boltDamage: st.boltDamage, boltRange: st.boltRange, boomed: false, duration: st.charge + 0.6 };
+      p.ultT = st.charge + 0.2;
+    } else if (p.charId === 'ranger') {
+      // 모으는 동안은 레인저 자리를 따라가고, 다 모으면 그 자리에서 직선으로 발사
       // 레인저 관통 레일건: 같은 방법 (더 가늘고 길고 빠름 · MAX 는 벽도 뚫음)
       u = { ...base, kind: 'cannon', charge: st.charge, speed: st.speed, range: st.range, width: st.width,
         damage: st.damage, knockback: st.knockback, r: st.width, dist: 0, endDist: st.range, fired: false, hit: [],
@@ -362,6 +367,7 @@ const Ultimate = (function () {
       const owner = byId[u.ownerId];
       const color = CHARACTERS[u.charId].accent;
       if (u.kind === 'cannon') updateCannon(u, owner, world, dt, h, color);
+      else if (u.kind === 'nova') updateNova(u, owner, world, h, color);
       else if (u.kind === 'aura') {
         if (!owner || !owner.alive) { u.dead = true; return; }
         u.x = owner.x; u.y = owner.y;
@@ -443,6 +449,42 @@ const Ultimate = (function () {
       u.hit.push(a.id);
       h.turretHit(a, Math.round(u.damage * 0.6), a.x, a.y, color, owner || null);
     });
+  }
+
+  // 블래스터 에너지 노바: 모으는 동안 블래스터를 따라감 → 다 모이면 그 자리에서 폭발
+  function updateNova(u, owner, world, h, color) {
+    if (u.boomed) return;
+    if (!owner || !owner.alive) { u.dead = true; return; } // 모으는 중에 쓰러지면 취소
+    u.x = owner.x; u.y = owner.y;
+    if (u.age < u.charge) return;
+    u.boomed = true;
+    h.effect({ kind: 'blast', x: u.x, y: u.y, r: u.r, color, life: 0.75, lv: u.lv });
+    h.effect({ kind: 'ultCast', x: u.x, y: u.y, color: '#ffe07a', life: 0.6, lv: u.lv, r: Math.min(u.r, 7), angle: 0, text: 'blaster' });
+    world.players.forEach((e) => {
+      if (!e.alive || e.inCapQ || e.team === u.team || !inCircle(u, e)) return;
+      if (Collision.lineBlocked(u.x, u.y, e.x, e.y)) return;
+      const shield = Skills.isShielded(e, u.x, u.y, world.areas || []);
+      if (shield) { h.blocked(shield, e.x, e.y, u.damage); return; }
+      const dmg = Math.min(u.damage, Math.floor(e.maxHp * U.MAX_ULT_DAMAGE_PCT));
+      if (h.damage(e, dmg, owner, e.x, e.y, color, 'ult')) {
+        h.effect({ kind: 'ultHit', x: e.x, y: e.y, color, life: 0.5, pid: e.id });
+        const dx = e.x - u.x, dy = e.y - u.y, d = Math.hypot(dx, dy) || 1;
+        if (e.alive && !e.pseudo && u.knockback) h.knock(e, dx / d * u.knockback, dy / d * u.knockback, 0.3);
+      }
+    });
+    (world.areas || []).forEach((a) => {
+      if (a.kind !== 'turret' || a.team === u.team || a.dead) return;
+      if (Math.hypot(a.x - u.x, a.y - u.y) > u.r + CONFIG.SKILL_FX.TURRET_BODY) return;
+      h.turretHit(a, Math.round(u.damage * 0.6), a.x, a.y, color, owner);
+    });
+    // 사방으로 에너지탄 (게이지는 채우지 않음)
+    if (h.projectile) {
+      const body = { id: owner.id, team: owner.team, charId: owner.charId, x: owner.x, y: owner.y, radius: owner.radius || PLAYER_RADIUS };
+      for (let i = 0; i < u.bolts; i++) {
+        const a = (i / u.bolts) * TAU + (u.angle || 0);
+        h.projectile(Projectiles.create(body, a, { damage: u.boltDamage, speed: 19, size: 0.24, range: u.boltRange, shape: 'bolt', fromDrone: true }));
+      }
+    }
   }
 
   // 매그넷 블랙홀: 0.4초마다 원 안 상대를 가운데로 조금씩 끌어당김 → 끝나기 직전 폭발 (한 번, 최대 체력의 60%까지)
@@ -572,18 +614,19 @@ const Ultimate = (function () {
         const k = 1 - Math.exp(-dt * 10);
         u.x += (s.x - u.x) * k; u.y += (s.y - u.y) * k;
       }
-      if (u.kind === 'cannon' && !u.fired && owner) { u.x = owner.x; u.y = owner.y; }
+      if ((u.kind === 'cannon' && !u.fired || u.kind === 'nova' && u.age < (u.charge || 0.6)) && owner) { u.x = owner.x; u.y = owner.y; }
       if (u.kind === 'cannon' && u.fired) u.dist = Math.min(u.endDist, Math.max(0, (u.age - u.charge) * u.speed));
     });
     world.players.forEach((p) => { if (p.ultT > 0) p.ultT = Math.max(0, p.ultT - dt); });
   }
 
   // ---------------- 주고받기 (sync.js) ----------------
-  const KINDS = ['cannon', 'aura', 'pulse', 'drone', 'field', 'charge', 'hole']; // 새 종류는 뒤에만 붙임 (번호가 바뀌지 않게)
+  const KINDS = ['cannon', 'aura', 'pulse', 'drone', 'field', 'charge', 'hole', 'nova']; // 새 종류는 뒤에만 붙임 (번호가 바뀌지 않게)
   const r2 = (v) => Math.round((v || 0) * 100) / 100;
   function encode(u, ownerIdx, teamIdx) {
     return [u.id, KINDS.indexOf(u.kind), teamIdx, ownerIdx, r2(u.x), r2(u.y), r2(u.r), r2(u.age), r2(u.duration),
-      r2(u.angle), u.lv, u.kind === 'cannon' ? [u.fired ? 1 : 0, r2(u.ox), r2(u.oy), r2(u.endDist), u.charge, u.speed, r2(u.width)] : 0];
+      r2(u.angle), u.lv, u.kind === 'cannon' ? [u.fired ? 1 : 0, r2(u.ox), r2(u.oy), r2(u.endDist), u.charge, u.speed, r2(u.width)]
+        : u.kind === 'nova' ? [u.charge] : 0];
   }
   function decode(d, old, ownerOf, teamOf) {
     const u = old[d[0]] || { id: d[0] };
@@ -595,6 +638,7 @@ const Ultimate = (function () {
     if (u.kind !== 'aura' && u.kind !== 'drone' && u.kind !== 'charge' || u.x === undefined) { u.x = d[4]; u.y = d[5]; }
     u.r = d[6]; u.age = d[7]; u.duration = d[8]; u.angle = d[9]; u.lv = d[10] || 2;
     const c = d[11];
+    if (u.kind === 'nova' && c) u.charge = c[0];
     if (u.kind === 'cannon' && c) {
       u.fired = !!c[0]; u.ox = c[1]; u.oy = c[2]; u.endDist = c[3]; u.charge = c[4]; u.speed = c[5]; u.width = c[6];
       u.dist = u.fired ? Math.min(u.endDist, Math.max(0, (u.age - u.charge) * u.speed)) : 0;
@@ -713,8 +757,45 @@ const Ultimate = (function () {
     (world.ults || []).forEach((u) => {
       if (u.kind === 'drone' && !(hidden && hidden.has(u.ownerId))) drawDrone(c, u, time);
       else if (u.kind === 'cannon') drawCannon(c, u, world, time);
+      else if (u.kind === 'nova') drawNova(c, u, time);
       else if (u.kind === 'charge' && !(hidden && hidden.has(u.ownerId))) drawCharge(c, u, world, time);
     });
+  }
+
+  // 블래스터 에너지 노바 모으기: 바닥에 터질 원 경고 + 몸으로 빨려 드는 빛줄기 + 커지는 코어
+  function drawNova(c, u, time) {
+    const ch = u.charge || 0.6;
+    if (u.age >= ch) return; // 폭발 그림은 blast 효과가 그림
+    const col = CHARACTERS.blaster.accent, k = Math.min(1, u.age / ch);
+    c.save();
+    c.fillStyle = hexA(col, 0.08 + k * 0.12);
+    c.beginPath(); c.arc(u.x, u.y, u.r, 0, TAU); c.fill();
+    c.strokeStyle = hexA(col, 0.9);
+    c.lineWidth = 0.1;
+    c.setLineDash([0.5, 0.3]); c.lineDashOffset = -time * 3;
+    c.beginPath(); c.arc(u.x, u.y, u.r, 0, TAU); c.stroke();
+    c.setLineDash([]);
+    // 안쪽으로 줄어드는 고리
+    c.strokeStyle = 'rgba(255, 230, 140,' + (0.5 + k * 0.4) + ')';
+    c.lineWidth = 0.14;
+    c.beginPath(); c.arc(u.x, u.y, Math.max(0.3, u.r * (1 - k)), 0, TAU); c.stroke();
+    // 빨려 드는 빛줄기
+    c.lineCap = 'round';
+    const n = lite ? 8 : 14;
+    for (let i = 0; i < n; i++) {
+      const a = i / n * TAU + time * 1.5;
+      const r0 = u.r * (1 - ((k * 2 + i * 0.37) % 1)), r1 = Math.max(0.4, r0 - 0.9);
+      c.strokeStyle = i % 2 ? hexA(col, 0.85) : 'rgba(255, 240, 180, 0.85)';
+      c.lineWidth = 0.08;
+      c.beginPath(); c.moveTo(u.x + Math.cos(a) * r0, u.y + Math.sin(a) * r0); c.lineTo(u.x + Math.cos(a) * r1, u.y + Math.sin(a) * r1); c.stroke();
+    }
+    const g = c.createRadialGradient(u.x, u.y, 0, u.x, u.y, 0.6 + k * 0.9);
+    g.addColorStop(0, 'rgba(255,255,255,0.95)');
+    g.addColorStop(0.4, hexA('#ffe07a', 0.7));
+    g.addColorStop(1, hexA(col, 0));
+    c.fillStyle = g;
+    c.beginPath(); c.arc(u.x, u.y, 0.6 + k * 0.9, 0, TAU); c.fill();
+    c.restore();
   }
 
   // 메딕 약화(방어력↓): 몸 둘레 보랏빛 점선 고리 + 금 간 방패와 아래 화살표

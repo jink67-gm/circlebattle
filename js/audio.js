@@ -516,7 +516,8 @@ const AudioManager = (function () {
     // 캐릭터별 공격음: 짧게, 서로 조금씩 다르게
     'attack-blaster': (o) => { tone({ type: 'square', f0: 620, f1: 160, dur: 0.14, vol: 0.08, gain: o.gain }); tone({ type: 'sine', f0: 180, f1: 70, dur: 0.14, vol: 0.22, gain: o.gain }); noise({ filter: 'lowpass', f0: 2500, f1: 400, dur: 0.1, vol: 0.08, gain: o.gain }); },
     'attack-guardian': (o) => { noise({ filter: 'lowpass', f0: 2200, f1: 300, dur: 0.2, vol: 0.24, gain: o.gain }); tone({ type: 'sine', f0: 200, f1: 100, dur: 0.16, vol: 0.16, gain: o.gain }); },
-    'attack-medic': (o) => tone({ type: 'sine', f0: 1400, f1: 900, dur: 0.06, vol: 0.09, gain: o.gain }),
+    // 치유 스프레이: 칙— 하는 분사 소리 + 맑은 방울 소리
+    'attack-medic': (o) => { noise({ filter: 'highpass', f0: 3800, f1: 2200, dur: 0.18, vol: 0.12, gain: o.gain }); tone({ type: 'sine', f0: 1300, f1: 1800, dur: 0.09, vol: 0.06, gain: o.gain }); },
     'attack-speeder': (o) => { tone({ type: 'square', f0: 1500, f1: 700, dur: 0.05, vol: 0.05, gain: o.gain }); noise({ filter: 'highpass', f0: 4000, dur: 0.03, vol: 0.04, gain: o.gain }); },
     'attack-engineer': (o) => { tone({ type: 'sine', f0: 340, f1: 170, dur: 0.18, vol: 0.22, gain: o.gain }); tone({ type: 'square', f0: 880, dur: 0.03, vol: 0.04, delay: 0.01, gain: o.gain }); },
     'attack-frost': (o) => { tone({ type: 'triangle', f0: 2200, f1: 1300, dur: 0.1, vol: 0.08, gain: o.gain }); noise({ filter: 'highpass', f0: 5000, dur: 0.08, vol: 0.05, gain: o.gain }); },
