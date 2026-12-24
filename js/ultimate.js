@@ -85,7 +85,8 @@ const Ultimate = (function () {
       target.lastHitBy[owner.id] = time;
     }
     if (src === 'ult' || src === 'drone') return; // 궁극기로 궁극기를 채우지 않음
-    if (owner.charId === 'blaster' && (src === 'basic' || src === 'skill')) add(owner, 'damage', actual);
+    // 블래스터·매그넷·봄버·레인저: 기본 공격·스킬로 준 실제 피해 (config.js CHARGE 의 damage)
+    if ((src === 'basic' || src === 'skill') && (U.CHARGE[owner.charId] || {}).damage) add(owner, 'damage', actual);
     if (owner.charId === 'speeder' && src === 'basic') add(owner, 'hit', 1);
     if (owner.charId === 'engineer' && src === 'turret') add(owner, 'device', actual);
   }
@@ -103,6 +104,11 @@ const Ultimate = (function () {
   /** 가디언 보호막이 막은 피해 */
   function onShieldBlock(owner, damage) {
     if (owner && owner.charId === 'guardian') add(owner, 'protect', damage);
+  }
+
+  /** 매그넷이 상대를 실제로 끌어당긴 거리 (m) */
+  function onPull(owner, dist) {
+    if (owner && owner.charId === 'magnet') add(owner, 'pull', dist);
   }
 
   /** 메딕이 친구를 실제로 회복 (나 자신·가득 찬 친구는 0이라 안 참) */
@@ -178,11 +184,12 @@ const Ultimate = (function () {
     const base = { id: 'u' + (nextId++), ownerId: p.id, team: p.team, charId: p.charId, lv, age: 0, x: p.x, y: p.y, angle };
     let u = null;
 
-    if (p.charId === 'blaster') {
+    if (p.charId === 'blaster' || p.charId === 'ranger') {
       // 모으는 동안은 블래스터 자리를 따라가고, 다 모으면 그 자리에서 직선으로 발사
+      // 레인저 관통 레일건: 같은 방법 (더 가늘고 길고 빠름 · MAX 는 벽도 뚫음)
       u = { ...base, kind: 'cannon', charge: st.charge, speed: st.speed, range: st.range, width: st.width,
         damage: st.damage, knockback: st.knockback, r: st.width, dist: 0, endDist: st.range, fired: false, hit: [],
-        duration: st.charge + st.range / st.speed + 0.35 };
+        pierce: !!st.pierceWalls, duration: st.charge + st.range / st.speed + 0.35 };
       p.ultT = st.charge + 0.2;
       p.facing = angle;
     } else if (p.charId === 'guardian') {
@@ -212,6 +219,28 @@ const Ultimate = (function () {
       u = { ...base, kind: 'drone', r: st.range, duration: st.duration, range: st.range, interval: st.interval,
         damage: st.damage, tick: st.interval * 0.5, aim: angle, x: p.x - 1, y: p.y - 1.2 };
       p.ultT = st.duration;
+    } else if (p.charId === 'magnet') {
+      // 블랙홀: 바라보는 쪽 dist 앞 (벽이 있으면 벽 앞) — 0.4초마다 끌어당기다가 마지막에 폭발
+      const at = aheadPoint(p, angle, st.dist);
+      u = { ...base, kind: 'hole', x: at.x, y: at.y, r: st.r, duration: st.duration, step: st.step, damage: st.damage,
+        tick: 0, boomed: false };
+      p.ultT = st.duration;
+      p.facing = angle;
+    } else if (p.charId === 'bomber') {
+      // 융단 폭격: 바라보는 쪽으로 폭탄 원이 줄지어 떨어짐 (가까운 곳부터 차례로) — 스킬 원(폭발)을 그대로 씀
+      if (!world.areas) world.areas = [];
+      const cx = Math.cos(angle), cy = Math.sin(angle);
+      for (let i = 0; i < st.count; i++) {
+        const d = 1.8 + i * st.spacing;
+        const x = Math.max(0.5, Math.min(GameMap.width - 0.5, p.x + cx * d));
+        const y = Math.max(0.5, Math.min(GameMap.height - 0.5, p.y + cy * d));
+        world.areas.push({ id: base.id + 'b' + i, kind: 'blast', team: p.team, ownerId: p.id, charId: p.charId, level: lv,
+          st: { type: 'blast', damage: st.damage, knockback: st.knockback, ult: true, level: lv },
+          x, y, r: st.r, area: Math.PI * st.r * st.r, age: 0, duration: st.delay + i * st.step,
+          tick: 0, helped: [], aim: 0, hp: 0, maxHp: 0, burst: 0, dead: false });
+      }
+      p.ultT = st.delay + st.count * st.step + 0.2;
+      p.facing = angle;
     } else if (p.charId === 'frost') {
       u = { ...base, kind: 'field', r: st.r, duration: st.duration, slowFactor: st.slowFactor, linger: st.linger,
         freezeSec: st.freezeSec || 0, damage: st.damage || 0, froze: [], freezeAt: st.slowSec || 0 };
@@ -226,6 +255,17 @@ const Ultimate = (function () {
       angle, pid: p.id, text: p.charId });
     h.effect({ kind: 'dmg', x: p.x, y: p.y - p.radius - 2.1, text: st.name + '!', color: ch.accent, life: 1.4, pid: p.id });
     return { ok: true, kind: p.charId };
+  }
+
+  // 바라보는 쪽 dist 앞 한 점 (벽이 있으면 벽 조금 앞)
+  function aheadPoint(p, angle, dist) {
+    const x1 = p.x + Math.cos(angle) * dist, y1 = p.y + Math.sin(angle) * dist;
+    const t = Collision.segmentHitsSolid(p.x, p.y, x1, y1, 0.3);
+    const d = t === null ? dist : Math.max(1, t * dist - 0.8);
+    return {
+      x: Math.max(0.5, Math.min(GameMap.width - 0.5, p.x + Math.cos(angle) * d)),
+      y: Math.max(0.5, Math.min(GameMap.height - 0.5, p.y + Math.sin(angle) * d)),
+    };
   }
 
   // ---------------- 매 프레임 (혼자·교사 기기) ----------------
@@ -291,6 +331,12 @@ const Ultimate = (function () {
         if (z && !z.disabled && (z.owner !== p.team || z.counts[foe] > 0)) add(p, 'zone', dt);
       }
       if (p.charId === 'speeder' && capGain > 0) add(p, 'capture', capGain);
+      // 레인저: 레이더로 찾아낸 상대 1명·1초 (최대 2명)
+      if (p.charId === 'ranger') {
+        let n = 0;
+        (world.areas || []).forEach((a) => { if (a.kind === 'radar' && a.ownerId === p.id && !a.dead) n += a.marked || 0; });
+        if (n > 0) add(p, 'mark', Math.min(2, n) * dt);
+      }
       if (p.charId === 'engineer') {
         let n = 0;
         (world.areas || []).forEach((a) => {
@@ -321,6 +367,7 @@ const Ultimate = (function () {
         u.x = owner.x; u.y = owner.y;
       } else if (u.kind === 'charge') updateCharge(u, owner, world, h, color);
       else if (u.kind === 'drone') updateDrone(u, owner, world, dt, h);
+      else if (u.kind === 'hole') updateHole(u, owner, world, dt, h, color);
       else if (u.kind === 'field') {
         // 느려지는 시간(freezeAt)이 지나면 원 안 상대를 꽁꽁 (그 뒤 0.5초 안에 들어온 상대도)
         if (u.age >= (u.freezeAt || 0) && u.age <= (u.freezeAt || 0) + FREEZE_WINDOW) {
@@ -353,8 +400,13 @@ const Ultimate = (function () {
       u.ox = owner.x; u.oy = owner.y;
       // 벽까지의 거리 (상대는 뚫고 지나가지만 벽에서는 멈춤)
       const x1 = u.ox + Math.cos(u.angle) * u.range, y1 = u.oy + Math.sin(u.angle) * u.range;
-      const t = Collision.segmentHitsSolid(u.ox, u.oy, x1, y1, Math.min(0.3, u.width * 0.4));
+      const t = u.pierce ? null : Collision.segmentHitsSolid(u.ox, u.oy, x1, y1, Math.min(0.3, u.width * 0.4));
       u.endDist = t === null ? u.range : Math.max(0.5, t * u.range);
+      if (u.pierce) { // 레인저 MAX: 벽도 뚫지만 경기장 밖으로는 안 나감
+        const ex = Math.cos(u.angle), ey = Math.sin(u.angle);
+        const lim = (o, d, max) => (d > 1e-6 ? (max - o) / d : d < -1e-6 ? -o / d : Infinity);
+        u.endDist = Math.max(0.5, Math.min(u.range, lim(u.ox, ex, GameMap.width), lim(u.oy, ey, GameMap.height)));
+      }
       u.duration = u.charge + u.endDist / u.speed + 0.35;
       if (h.fired) h.fired(u, owner);
     }
@@ -391,6 +443,36 @@ const Ultimate = (function () {
       u.hit.push(a.id);
       h.turretHit(a, Math.round(u.damage * 0.6), a.x, a.y, color, owner || null);
     });
+  }
+
+  // 매그넷 블랙홀: 0.4초마다 원 안 상대를 가운데로 조금씩 끌어당김 → 끝나기 직전 폭발 (한 번, 최대 체력의 60%까지)
+  const HOLE_TICK = 0.4;
+  function updateHole(u, owner, world, dt, h, color) {
+    u.tick += dt;
+    while (u.tick >= HOLE_TICK && !u.boomed) {
+      u.tick -= HOLE_TICK;
+      world.players.forEach((e) => {
+        if (!e.alive || e.inCapQ || e.team === u.team) return;
+        const dx = u.x - e.x, dy = u.y - e.y, d = Math.hypot(dx, dy);
+        if (d > u.r || d < 0.45) return;
+        if (Collision.lineBlocked(u.x, u.y, e.x, e.y)) return;
+        if (Skills.fortified(e, world.areas || [])) return;
+        const move = Math.min(u.step, d - 0.4);
+        if (move > 0.05) h.knock(e, dx / d * move, dy / d * move, HOLE_TICK * 0.8);
+      });
+    }
+    if (!u.boomed && u.age >= u.duration - 0.15) {
+      u.boomed = true;
+      h.effect({ kind: 'blast', x: u.x, y: u.y, r: u.r, color, life: 0.7, lv: u.lv });
+      world.players.forEach((e) => {
+        if (!e.alive || e.inCapQ || e.team === u.team || !inCircle(u, e)) return;
+        if (Collision.lineBlocked(u.x, u.y, e.x, e.y)) return;
+        const shield = Skills.isShielded(e, u.x, u.y, world.areas || []);
+        if (shield) { h.blocked(shield, e.x, e.y, u.damage); return; }
+        const dmg = Math.min(u.damage, Math.floor(e.maxHp * U.MAX_ULT_DAMAGE_PCT));
+        if (h.damage(e, dmg, owner || null, e.x, e.y, color, 'ult')) h.effect({ kind: 'ultHit', x: e.x, y: e.y, color, life: 0.5, pid: e.id });
+      });
+    }
   }
 
   // 프로스트 절대 빙결: 원 안 상대를 꽁꽁 얼림 (freezeSec 동안 못 움직임) + 얼음 피해 (한 명당 한 번, 최대 체력의 60%까지)
@@ -495,7 +577,7 @@ const Ultimate = (function () {
   }
 
   // ---------------- 주고받기 (sync.js) ----------------
-  const KINDS = ['cannon', 'aura', 'pulse', 'drone', 'field', 'charge'];
+  const KINDS = ['cannon', 'aura', 'pulse', 'drone', 'field', 'charge', 'hole']; // 새 종류는 뒤에만 붙임 (번호가 바뀌지 않게)
   const r2 = (v) => Math.round((v || 0) * 100) / 100;
   function encode(u, ownerIdx, teamIdx) {
     return [u.id, KINDS.indexOf(u.kind), teamIdx, ownerIdx, r2(u.x), r2(u.y), r2(u.r), r2(u.age), r2(u.duration),
@@ -570,7 +652,51 @@ const Ultimate = (function () {
       if (u.kind === 'aura') drawAura(c, u, time);
       else if (u.kind === 'field') drawField(c, u, time);
       else if (u.kind === 'pulse') drawPulse(c, u);
+      else if (u.kind === 'hole') drawHole(c, u, time);
     });
+  }
+
+  // 매그넷 블랙홀: 어두운 가운데 + 빙글빙글 빨려 드는 나선 + 줄어드는 바깥 고리 (끝날수록 빨라짐)
+  function drawHole(c, u, time) {
+    const col = CHARACTERS[u.charId] ? CHARACTERS[u.charId].accent : '#ff7a59';
+    const k = Math.min(1, u.age / (u.duration || 1));
+    c.save();
+    const g = c.createRadialGradient(u.x, u.y, 0, u.x, u.y, u.r);
+    g.addColorStop(0, 'rgba(10, 4, 24, 0.85)');
+    g.addColorStop(0.35, 'rgba(40, 12, 60, 0.55)');
+    g.addColorStop(1, hexA(col, 0.08));
+    c.fillStyle = g;
+    c.beginPath(); c.arc(u.x, u.y, u.r, 0, TAU); c.fill();
+    c.strokeStyle = hexA(col, 0.85);
+    c.lineWidth = 0.1;
+    c.setLineDash([0.4, 0.3]);
+    c.lineDashOffset = time * 2;
+    c.beginPath(); c.arc(u.x, u.y, u.r, 0, TAU); c.stroke();
+    c.setLineDash([]);
+    // 나선 팔 4개
+    const spin = time * (2.5 + k * 5);
+    c.lineCap = 'round';
+    for (let arm = 0; arm < (lite ? 3 : 5); arm++) {
+      c.strokeStyle = arm % 2 ? hexA(col, 0.75) : 'rgba(200, 170, 255, 0.6)';
+      c.lineWidth = 0.09;
+      c.beginPath();
+      for (let i = 0; i <= 18; i++) {
+        const t = i / 18;
+        const rr = u.r * (1 - t) * 0.95 + 0.3;
+        const a = spin + arm * TAU / (lite ? 3 : 5) + t * 3.2;
+        const x = u.x + Math.cos(a) * rr, y = u.y + Math.sin(a) * rr;
+        if (i === 0) c.moveTo(x, y); else c.lineTo(x, y);
+      }
+      c.stroke();
+    }
+    // 가운데 빛 (터지기 직전 밝아짐)
+    c.fillStyle = 'rgba(255, 240, 220,' + (0.35 + k * 0.6) + ')';
+    c.beginPath(); c.arc(u.x, u.y, 0.25 + k * 0.35, 0, TAU); c.fill();
+    // 줄어드는 카운트다운 고리
+    c.strokeStyle = 'rgba(255, 255, 255, 0.8)';
+    c.lineWidth = 0.07;
+    c.beginPath(); c.arc(u.x, u.y, Math.max(0.1, u.r * (1 - k)), 0, TAU); c.stroke();
+    c.restore();
   }
   /** 위쪽 (캐릭터보다 위): 캐논 · 드론 · 스피더 잔상 */
   function drawOver(c, world, time, hidden) {
@@ -839,13 +965,16 @@ const Ultimate = (function () {
 
   // 블래스터 캐논: 모으는 빛 → 큰 에너지탄과 긴 빛 꼬리
   function drawCannon(c, u, world, time) {
-    const color = '#ff6b8a';
+    // 레인저 레일건은 청록색 · 더 긴 꼬리
+    const rail = u.charId === 'ranger';
+    const color = rail ? '#3fe0c5' : '#ff6b8a';
+    const light = rail ? '#d6fff7' : '#ffd0db';
     c.save();
     if (!u.fired) {
       const k = Math.min(1, u.age / (u.charge || 0.5));
       const mx = u.x + Math.cos(u.angle) * 0.9, my = u.y + Math.sin(u.angle) * 0.9 - 0.4;
       // 모여드는 빛 알갱이
-      c.fillStyle = '#ffd0db';
+      c.fillStyle = light;
       for (let i = 0; i < 10; i++) {
         const ang = i * TAU / 10 + time * 5;
         const d = 1.8 * (1 - k) + 0.3;
@@ -872,7 +1001,7 @@ const Ultimate = (function () {
     }
     const w = u.width || 0.7;
     const hx = u.ox + Math.cos(u.angle) * u.dist, hy = u.oy + Math.sin(u.angle) * u.dist;
-    const tail = Math.max(0, u.dist - 7);
+    const tail = Math.max(0, u.dist - (rail ? 14 : 7));
     const tx = u.ox + Math.cos(u.angle) * tail, ty = u.oy + Math.sin(u.angle) * tail;
     const ending = u.dist >= u.endDist ? Math.max(0, 1 - (u.age - u.charge - u.endDist / u.speed) / 0.35) : 1;
     c.globalAlpha = ending;
@@ -891,7 +1020,7 @@ const Ultimate = (function () {
     const R = w * 1.5;
     const hg = c.createRadialGradient(hx, hy, 0, hx, hy, R * 1.6);
     hg.addColorStop(0, '#ffffff');
-    hg.addColorStop(0.35, '#ffd0db');
+    hg.addColorStop(0.35, light);
     hg.addColorStop(0.7, hexA(color, 0.8));
     hg.addColorStop(1, hexA(color, 0));
     c.fillStyle = hg;
@@ -1054,6 +1183,9 @@ const Ultimate = (function () {
     if (charId === 'medic') parts.push('반지름 ' + st.r + 'm · 체력 ' + Math.round(st.healPct * 100) + '% 회복' + (st.revive ? ' · 원 안에서 쓰러진 친구 그 자리에서 부활' : ''));
     if (charId === 'speeder') parts.push(st.duration + '초 · 이동속도 ×' + st.speedMult + ' · 탄약 충전 ×' + st.reloadMult + ' · 연사 빠르게 · 순간이동 거리 ×' + st.blinkRangeMult + (st.blinkCostMult === 0 ? ' · 순간이동 에너지 0' : ' · 순간이동 에너지 절반'));
     if (charId === 'engineer') parts.push(st.duration + '초 · 사거리 ' + st.range + 'm · 한 발 ' + st.damage);
+    if (charId === 'magnet') parts.push('반지름 ' + st.r + 'm · ' + st.duration + '초 동안 끌어당긴 뒤 폭발 피해 ' + st.damage);
+    if (charId === 'bomber') parts.push('폭탄 ' + st.count + '개 · 하나마다 반지름 ' + st.r + 'm · 피해 ' + st.damage + ' · 밀어내기 ' + st.knockback + 'm');
+    if (charId === 'ranger') parts.push('피해 ' + st.damage + ' · 사거리 ' + st.range + 'm · 관통' + (st.pierceWalls ? ' · 벽도 뚫음' : ''));
     if (charId === 'frost') parts.push('반지름 ' + st.r + 'm · ' + st.slowSec + '초 동안 ' + Math.round((1 - st.slowFactor) * 100) + '% 느려지다가 꽁꽁 ' + st.freezeSec + '초 · 얼음 피해 ' + st.damage);
     return parts.join('');
   }
@@ -1061,7 +1193,7 @@ const Ultimate = (function () {
   return {
     initDraw,
     def, stats, statsOf, unlocked, gauge, active, isReady, canUse, setEnabled,
-    add, onDamage, onKnockout, onShieldBlock, onHeal,
+    add, onDamage, onKnockout, onShieldBlock, onHeal, onPull,
     damageMult, knockMult, speedMult, reloadMult, fireMult, blinkRangeMult, blinkCostMult,
     use, update, clientTick, encode, decode,
     drawUnder, drawOver, drawEffect, setLite, describe,

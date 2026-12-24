@@ -147,9 +147,9 @@ const Skills = (function () {
     // 새 STEP 3: 보호막·터렛은 한 사람당 1개 — 새로 놓으면 예전 것은 사라짐
     // 교실 피드백: 엔지니어 LEVEL 3 은 터렛 2개까지 (넘으면 가장 오래된 것이 사라짐)
     let replaced = null;
-    if (st.type === 'turret' || st.type === 'shield') {
+    if (st.type === 'turret' || st.type === 'shield' || st.type === 'mine') {
       const mine = world.areas.filter((o) => o.ownerId === p.id && o.kind === st.type && !o.dead);
-      const max = st.type === 'turret' ? (st.maxCount || 1) : 1;
+      const max = st.type === 'shield' ? 1 : (st.maxCount || 1); // 봄버 지뢰도 레벨마다 정해진 수까지
       while (mine.length >= max) { replaced = mine.shift(); replaced.dead = true; }
       if (replaced) world.areas = world.areas.filter((o) => !o.dead);
     }
@@ -175,6 +175,7 @@ const Skills = (function () {
       hp: hp || 0,      // 새 STEP 3: 보호막이 더 막을 수 있는 양 / 터렛 체력
       maxHp: hp || 0,
       burst: st.burst || 0, // 새 STEP 3: 메딕 LEVEL 3 — 첫 프레임에 바로 회복
+      armT: st.type === 'mine' ? (st.arm || 0.8) : 0, // 봄버 지뢰: 놓고 나서 작동하기까지
       dead: false,
     };
     world.areas.push(area);
@@ -200,6 +201,39 @@ const Skills = (function () {
       if (wallHitT(a, fromX, fromY, target.x, target.y) !== null) return a;
     }
     return null;
+  }
+
+  // 폭발: 원 안의 상대에게 피해 + 밀어내기 (블래스터 에너지 폭발 · 봄버 지뢰 · 봄버 융단 폭격)
+  //   sp.ult 이면 궁극기 피해 (game.js 가 궁극기로 셈)
+  function explode(a, sp, world, events) {
+    const players = world.players;
+    events.push({ type: 'blast', x: a.x, y: a.y, r: a.r, team: a.team, level: a.level || 1, charId: a.charId });
+    const owner = players.find((o) => o.id === a.ownerId);
+    players.forEach((p) => {
+      if (!p.alive || p.inCapQ || p.team === a.team || !inside(a, p)) return; // 점령 문제 중(무적)은 제외
+      if (Collision.lineBlocked(a.x, a.y, p.x, p.y)) return; // 벽 뒤는 안전
+      const shield = isShielded(p, a.x, a.y, world.areas);
+      if (shield) { events.push({ type: 'blocked', areaId: shield.id, x: p.x, y: p.y, damage: sp.damage }); return; }
+      events.push({ type: 'damage', targetId: p.id, ownerId: a.ownerId, damage: sp.damage,
+        x: p.x, y: p.y, charId: a.charId, ult: !!sp.ult });
+      // 새 STEP 3: 원 밖 방향으로 밀어내기 (가운데에 서 있으면 던진 사람 반대쪽으로)
+      if (sp.knockback && !fortified(p, world.areas)) {
+        let dx = p.x - a.x, dy = p.y - a.y;
+        if (dx * dx + dy * dy < 0.01) {
+          dx = owner ? a.x - owner.x : 1; dy = owner ? a.y - owner.y : 0;
+          if (dx * dx + dy * dy < 0.01) { dx = 1; dy = 0; }
+        }
+        const d = Math.hypot(dx, dy);
+        events.push({ type: 'knockback', targetId: p.id, ownerId: a.ownerId,
+          dx: dx / d * sp.knockback, dy: dy / d * sp.knockback });
+      }
+    });
+    // 새 STEP 3: 원 안의 상대 터렛도 피해
+    world.areas.forEach((t) => {
+      if (t.kind !== 'turret' || t.team === a.team || t.dead || !inside(a, t)) return;
+      if (Collision.lineBlocked(a.x, a.y, t.x, t.y)) return;
+      events.push({ type: 'turretHit', areaId: t.id, damage: sp.damage, x: t.x, y: t.y, ownerId: a.ownerId, charId: a.charId });
+    });
   }
 
   /**
@@ -241,38 +275,17 @@ const Skills = (function () {
         if (!a.pushPending) a.aim = owner.facing || 0;
       }
 
+      // 봄버 지뢰: 작동한 뒤 상대가 원에 들어오면 펑 (블래스터 폭발과 같은 방법)
+      if (a.kind === 'mine' && a.age >= (a.armT || 0)) {
+        const foe = players.some((p) => p.alive && !p.inCapQ && p.team !== a.team && inside(a, p));
+        if (foe) { explode(a, sp, world, events); a.dead = true; return; }
+      }
+
       if (a.kind === 'blast' && a.age >= a.duration) {
-        events.push({ type: 'blast', x: a.x, y: a.y, r: a.r, team: a.team, level: a.level || 1 });
-        const owner = players.find((o) => o.id === a.ownerId);
-        players.forEach((p) => {
-          if (!p.alive || p.inCapQ || p.team === a.team || !inside(a, p)) return; // 점령 문제 중(무적)은 제외
-          if (Collision.lineBlocked(a.x, a.y, p.x, p.y)) return; // 벽 뒤는 안전
-          const shield = isShielded(p, a.x, a.y, world.areas);
-          if (shield) { events.push({ type: 'blocked', areaId: shield.id, x: p.x, y: p.y, damage: sp.damage }); return; }
-          events.push({ type: 'damage', targetId: p.id, ownerId: a.ownerId, damage: sp.damage,
-            x: p.x, y: p.y, charId: a.charId });
-          // 새 STEP 3: 원 밖 방향으로 밀어내기 (가운데에 서 있으면 던진 사람 반대쪽으로)
-          if (sp.knockback && !fortified(p, world.areas)) {
-            let dx = p.x - a.x, dy = p.y - a.y;
-            if (dx * dx + dy * dy < 0.01) {
-              dx = owner ? a.x - owner.x : 1; dy = owner ? a.y - owner.y : 0;
-              if (dx * dx + dy * dy < 0.01) { dx = 1; dy = 0; }
-            }
-            const d = Math.hypot(dx, dy);
-            events.push({ type: 'knockback', targetId: p.id, ownerId: a.ownerId,
-              dx: dx / d * sp.knockback, dy: dy / d * sp.knockback });
-          }
-        });
-        // 새 STEP 3: 원 안의 상대 터렛도 피해
-        world.areas.forEach((t) => {
-          if (t.kind !== 'turret' || t.team === a.team || t.dead || !inside(a, t)) return;
-          if (Collision.lineBlocked(a.x, a.y, t.x, t.y)) return;
-          events.push({ type: 'turretHit', areaId: t.id, damage: sp.damage, x: t.x, y: t.y, ownerId: a.ownerId, charId: a.charId });
-        });
+        explode(a, sp, world, events);
         a.dead = true;
         return;
       }
-
       // 가디언 방벽이 생기는 순간: 벽 근처·안쪽(벽이 덮는 각도)의 상대를 벽 밖으로 밀어내며 작은 피해
       if (a.kind === 'shield' && a.pushPending) {
         a.pushPending = false;
@@ -346,6 +359,48 @@ const Skills = (function () {
             });
           }
         }
+      }
+
+      // 매그넷 자석 끌어당김: 놓는 순간 원 안 상대를 가운데로 끌어당기고, 1초마다 절반만큼 다시 + 찌릿 피해
+      if (a.kind === 'pull') {
+        const pullIn = (dist, zap) => {
+          players.forEach((p) => {
+            if (!p.alive || p.inCapQ || p.team === a.team) return;
+            const dx = a.x - p.x, dy = a.y - p.y, d = Math.hypot(dx, dy);
+            if (d > a.r + 0.3) return;                                  // 원(조금 넉넉히) 안만
+            if (Collision.lineBlocked(a.x, a.y, p.x, p.y)) return;      // 벽 뒤는 안전
+            if (zap && sp.dps) events.push({ type: 'damage', targetId: p.id, ownerId: a.ownerId, damage: sp.dps, x: p.x, y: p.y, charId: a.charId, zap: true });
+            if (fortified(p, world.areas)) return;                      // 가디언 MAX 방벽 뒤는 끌려가지 않음
+            const move = Math.min(dist, d - 0.4);                       // 가운데를 지나쳐 가지는 않음
+            if (move < 0.1) return;
+            events.push({ type: 'knockback', targetId: p.id, ownerId: a.ownerId, dx: dx / d * move, dy: dy / d * move, pull: move });
+          });
+        };
+        if (a.pullT === undefined) { a.pullT = 0; pullIn(sp.pull || 1.5, false); }
+        a.pullT += dt;
+        while (a.pullT >= 1) { a.pullT -= 1; pullIn((sp.pull || 1.5) * 0.5, true); }
+        if (sp.slowFactor) {
+          players.forEach((p) => {
+            if (p.alive && !p.inCapQ && p.team !== a.team && inside(a, p) && !fortified(p, world.areas)) {
+              p.slowFactor = Math.min(p.slowFactor, sp.slowFactor);
+            }
+          });
+        }
+      }
+
+      // 레인저 레이더 스캔: 원 안의 상대를 찾아냄 (부쉬에 숨어도 드러남) + 표적 (받는 피해 증가)
+      if (a.kind === 'radar') {
+        a.marked = 0;
+        players.forEach((p) => {
+          if (!p.alive || p.inCapQ || p.team === a.team || !inside(a, p)) return;
+          a.marked++;
+          if (typeof Bushes !== 'undefined' && world.time !== undefined) Bushes.reveal(p, sp.linger || 0.4, world.time);
+          if (sp.weakPct) {
+            p.weakPct = Math.max(p.weakT > 0 ? p.weakPct || 0 : 0, sp.weakPct);
+            p.weakT = Math.max(p.weakT || 0, sp.linger || WEAK_LINGER);
+            p.weakBy = a.ownerId;
+          }
+        });
       }
 
       if (a.kind === 'turret') {
@@ -426,7 +481,7 @@ const Skills = (function () {
   function describe(charId, level) {
     const now = stats(charId, level);
     const prev = level > 1 ? stats(charId, level - 1) : null;
-    const ch = (a, b, unit) => (prev && a !== b ? a + unit + ' → ' + b + unit : b + unit);
+    const ch = (a, b, unit) => (prev && a !== undefined && a === a && a !== b ? a + unit + ' → ' + b + unit : b + unit);
     const parts = [];
     parts.push((now.type === 'blink' ? '순간이동 반지름 ' : '반지름 ') + ch(prev && prev.r, now.r, 'm'));
     if (now.damage !== undefined) parts.push('피해 ' + ch(prev && prev.damage, now.damage, ''));
@@ -434,11 +489,11 @@ const Skills = (function () {
     if (now.slowFactor !== undefined) {
       const pct = (f) => Math.round((1 - f) * 100);
       parts.push('이동속도·점령·탄약 충전 ' + ch(prev && pct(prev.slowFactor), pct(now.slowFactor), '%') + ' 느리게');
-      if (now.dps) parts.push('1초마다 냉기 피해 ' + ch(prev && prev.dps, now.dps, ''));
-      if (now.linger) parts.push('벗어나도 ' + now.linger + '초 더');
+      if (now.dps && now.type === 'slow') parts.push('1초마다 냉기 피해 ' + ch(prev && prev.dps, now.dps, ''));
+      if (now.linger && now.type === 'slow') parts.push('벗어나도 ' + now.linger + '초 더');
     }
     if (now.fireInterval !== undefined && prev && prev.fireInterval !== now.fireInterval) parts.push('더 빠르게 발사');
-    if (now.duration !== undefined) parts.push(ch(prev && prev.duration, now.duration, '초'));
+    if (now.duration !== undefined) parts.push(ch(prev && prev.duration, now.duration, '초') + (now.type === 'mine' ? ' 동안 숨어 있음' : ''));
     // 새 STEP 3: 캐릭터 고유 효과
     if (now.knockback !== undefined) parts.push('밀어내기 ' + ch(prev && prev.knockback, now.knockback, 'm'));
     if (now.arcDeg) parts.push('벽 너비 ' + ch(prev && prev.arcDeg, now.arcDeg, '°'));
@@ -446,8 +501,11 @@ const Skills = (function () {
     if (now.pushDamage) parts.push('밀어내기 피해 ' + ch(prev && prev.pushDamage, now.pushDamage, ''));
     if (now.fortify) parts.push('벽 뒤 우리 팀은 밀려나지 않고 느려지지 않음');
     if (now.burst) parts.push('놓자마자 +' + now.burst + ' 바로 회복');
-    if (now.weakPct) parts.push('원 안 상대 약화: 받는 피해 +' + ch(prev && prev.weakPct && Math.round(prev.weakPct * 100), Math.round(now.weakPct * 100), '%'));
-    if (now.maxCount > 1) parts.push('터렛 ' + now.maxCount + '개까지');
+    if (now.weakPct) parts.push((now.type === 'radar' ? '표적: 받는 피해 +' : '원 안 상대 약화: 받는 피해 +') + ch(prev && prev.weakPct && Math.round(prev.weakPct * 100), Math.round(now.weakPct * 100), '%'));
+    if (now.maxCount > 1) parts.push((now.type === 'mine' ? '지뢰 ' : '터렛 ') + now.maxCount + '개까지');
+    if (now.pull) parts.push('끌어당기기 ' + ch(prev && prev.pull, now.pull, 'm'));
+    if (now.type === 'pull' && now.dps) parts.push('1초마다 찌릿 피해 ' + ch(prev && prev.dps, now.dps, ''));
+    if (now.type === 'radar') parts.push('부쉬 속 상대도 드러냄' + (now.linger ? ' · 나가도 ' + now.linger + '초 더' : ''));
     if (now.dash) parts.push('도착 뒤 ' + now.dash + '초 더 빠르게');
     if (now.hp !== undefined) parts.push('터렛 체력 ' + ch(prev && prev.hp, now.hp, ''));
     if (now.sensor) parts.push('원 안 부쉬 속 상대를 드러냄');

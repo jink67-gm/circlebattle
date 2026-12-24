@@ -228,11 +228,18 @@ const UI = (function () {
     el.ulBtn.classList.remove('just');
     void el.ulBtn.offsetWidth;
     el.ulBtn.classList.add('just');
+    // 방향을 조준하는 궁극기 (블래스터·가디언·매그넷·봄버·레인저)
+    const aimed = ['blaster', 'guardian', 'magnet', 'bomber', 'ranger'].indexOf(p.charId) !== -1;
+    const verb = p.charId === 'guardian' ? '돌진' : '발사';
     showToast('ULTIMATE READY!', Ultimate.def(p.charId).name + ' · ' +
       (document.body.classList.contains('touch-mode')
-        ? (p.charId === 'blaster' || p.charId === 'guardian' ? '궁극기 버튼을 누른 채 끌어 조준 → 떼면 ' + (p.charId === 'guardian' ? '돌진' : '발사') : '궁극기 버튼을 톡 누르세요')
-        : (p.charId === 'blaster' || p.charId === 'guardian' ? 'Q 누르고 마우스로 조준 → 떼면 ' + (p.charId === 'guardian' ? '돌진' : '발사') : 'Q 키를 누르세요')), '#ffd84d', 2200);
+        ? (aimed ? '궁극기 버튼을 누른 채 끌어 조준 → 떼면 ' + verb : '궁극기 버튼을 톡 누르세요')
+        : (aimed ? 'Q 누르고 마우스로 조준 → 떼면 ' + verb : 'Q 키를 누르세요')), '#ffd84d', 2200);
   }
+
+  // 게임 모드 ('math' 수학 모드 / 'mission' 미션 모드 — 문제 없이 미니게임)
+  let gameMode = 'math';
+  function setMode(m) { gameMode = m === 'mission' ? 'mission' : 'math'; last.missionStatus = null; last.captureStatus = null; }
 
   // ---------------- STEP 11: 수학 미션 버튼 ----------------
   // 터미널 가까이 있을 때만 보임. 준비됨 / 충전 중(남은 시간) / 모두 끝냄
@@ -255,14 +262,15 @@ const UI = (function () {
     const [kind, n, b] = status.split(':');
     btn.classList.toggle('waiting', kind !== 'ready');
     if (kind === 'ready') {
-      title.textContent = b ? 'TEAM BOOST 미션' : '수학 미션'; // 수정 STEP 5: 스킬 MAX 뒤
-      sub.textContent = (touch ? '눌러서 시작' : 'F 키') + ' · 남은 ' + n + '문제';
+      const mm = gameMode === 'mission';
+      title.textContent = b ? 'TEAM BOOST 미션' : mm ? '에너지 미션' : '수학 미션'; // 수정 STEP 5: 스킬 MAX 뒤
+      sub.textContent = (touch ? '눌러서 시작' : 'F 키') + ' · 남은 ' + n + (mm ? '번' : '문제');
     } else if (kind === 'cooldown') {
       title.textContent = '터미널 충전 중';
       sub.textContent = '다음 미션까지 ' + formatTime(Number(n));
     } else {
       title.textContent = '미션 완료';
-      sub.textContent = '이번 경기 ' + limit + '문제를 모두 풀었어요';
+      sub.textContent = gameMode === 'mission' ? '이번 경기 미션 ' + limit + '번을 모두 했어요' : '이번 경기 ' + limit + '문제를 모두 풀었어요';
     }
   }
 
@@ -298,12 +306,15 @@ const UI = (function () {
     const title = document.getElementById('bc-title');
     const sub = document.getElementById('bc-sub');
     const touch = document.body.classList.contains('touch-mode');
-    if (kind === 'ready') {
+    if (kind === 'ready' && gameMode === 'mission') {
+      title.textContent = zid + '존 점령 활성화!';
+      sub.textContent = '3초 버티기 성공';
+    } else if (kind === 'ready') {
       title.textContent = '점령 문제 풀기';
       sub.textContent = (touch ? '눌러서 시작' : 'F 키') + ' · ' + zid + '존 · 푸는 동안 무적';
     } else if (kind === 'prep') {
       title.textContent = '점령 준비 중';
-      sub.textContent = zid + '존에서 버티기 ' + n + ' / ' + CONFIG.CAPTURE.PREP_SEC + '초';
+      sub.textContent = zid + '존에서 버티기 ' + n + ' / ' + CONFIG.CAPTURE.PREP_SEC + '초' + (gameMode === 'mission' ? ' → 바로 활성화' : '');
     } else if (kind === 'retry') {
       title.textContent = '다시 도전까지 ' + n + '초';
       sub.textContent = zid + '존 점령 문제';
@@ -358,7 +369,7 @@ const UI = (function () {
     el.skDots.textContent = '●'.repeat(lv) + '○'.repeat(SKILL_LEVEL_MAX - lv);
     el.skLevel.textContent = lv < 1 ? '잠금' : max ? 'LEVEL 3 MAX' : 'LEVEL ' + lv;
     // 새 STEP 3: 긴 글 대신 짧은 표시 (◎ = 효과 범위 원)
-    el.skRange.textContent = lv < 1 ? '🔒 터미널 문제로 해금'
+    el.skRange.textContent = lv < 1 ? (gameMode === 'mission' ? '🔒 터미널 미션으로 해금' : '🔒 터미널 문제로 해금')
       : (sp.type === 'blink' ? '◎ 순간이동 반지름 ' : '◎ 반지름 ') + Skills.radiusOf(p) + 'm';
     el.skCard.classList.toggle('locked', lv < 1);
     el.skCard.classList.toggle('max', max);
@@ -536,6 +547,6 @@ const UI = (function () {
     init, updateHud, setSpectating, formatTime, flashNoAmmo,
     showZoneToast, showToast, bumpScore, showResult, flashNoEnergy,
     updateMissionButton, updateCaptureButton, showTeamBoost, showCountdown, resetMatchUI, setNetWarning, refreshCosts,
-    flashUlt, ultFlash, ultReady,
+    flashUlt, ultFlash, ultReady, setMode,
   };
 })();

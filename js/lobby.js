@@ -38,6 +38,13 @@ const Lobby = (function () {
     // STEP 15: 교사용
     el.hostBar = document.getElementById('host-bar');
     el.setSummary = document.getElementById('lobby-settings');
+    el.modeBtn = document.getElementById('btn-mode');
+    // 혼자 연습: 수학 모드 ↔ 미션 모드(문제 없이) 바꾸기
+    el.modeBtn.addEventListener('click', () => {
+      if (!room || room.mode !== 'practice') return;
+      room.settings.mode = room.settings.mode === 'mission' ? 'math' : 'mission';
+      render();
+    });
     el.hostNote = document.getElementById('host-note');
     el.chars = document.getElementById('lobby-chars');
     el.specNote = document.getElementById('spectate-note');
@@ -370,7 +377,7 @@ const Lobby = (function () {
     const maxAmmo = Math.max(...all.map((c) => ammoMaxOf(c.id)));
     const sp = ch.special;
     // 수정 STEP 4: 터미널 문제를 맞힐 때마다 LEVEL 1 → 2 → 3, 반지름이 커짐
-    const radiusLine = '터미널 문제로 LEVEL UP · 반지름 ' + sp.levels.map((l) => l.r + 'm').join(' → ') + ' · 한 번에 ' + sp.cost + '⚡';
+    const radiusLine = (room && room.settings && room.settings.mode === 'mission' ? '터미널 미션으로' : '터미널 문제로') + ' LEVEL UP · 반지름 ' + sp.levels.map((l) => l.r + 'm').join(' → ') + ' · 한 번에 ' + sp.cost + '⚡';
     el.detail.innerHTML = '<div class="cd-main">' +
       '<div class="cd-head"><span class="cd-name">' + ch.name + '</span><span class="cd-role">' + ch.role + '</span></div>' +
       bar('체력', ch.hp, maxHp, ch.hp) +
@@ -440,6 +447,12 @@ const Lobby = (function () {
       : '참가 ' + players.filter((p) => p.kind !== 'bot').length + '명' +
         (players.some((p) => p.kind === 'bot') ? ' · ' + (room.mode === 'practice' ? '연습 상대 ' : '봇 ') +
           players.filter((p) => p.kind === 'bot').length : '');
+
+    const mm = room.settings && room.settings.mode === 'mission';
+    el.modeBtn.hidden = !room.settings;
+    el.modeBtn.textContent = (mm ? '🎮 미션 모드 (문제 없이)' : '🧮 수학 모드') + (room.mode === 'practice' ? ' ⇄' : '');
+    el.modeBtn.disabled = room.mode !== 'practice';
+    el.modeBtn.classList.toggle('mission', mm);
 
     el.teamSolar.innerHTML = teamList(players, 'SOLAR');
     el.teamLunar.innerHTML = teamList(players, 'LUNAR');

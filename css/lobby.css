@@ -205,8 +205,8 @@ input {
 .lobby-chars h3 { font-size: 16px; font-weight: normal; opacity: 0.85; }
 #char-cards {
   display: grid;
-  grid-template-columns: repeat(6, 1fr);
-  gap: 8px;
+  grid-template-columns: repeat(9, 1fr); /* 캐릭터 9종: 한 줄 */
+  gap: 6px;
 }
 .char-card {
   display: flex;
@@ -219,9 +219,9 @@ input {
   border: 2px solid rgba(124, 108, 255, 0.4);
   color: var(--text);
 }
-.char-card .cc-icon { width: 112px; height: 112px; } /* PNG 캐릭터: 선택 화면은 크게 */
-.char-card .cc-name { font-size: 16px; }
-.char-card .cc-role { font-size: 12px; opacity: 0.7; }
+.char-card .cc-icon { width: 100%; max-width: 96px; height: auto; aspect-ratio: 1; } /* PNG 캐릭터: 선택 화면은 크게 */
+.char-card .cc-name { font-size: 15px; white-space: nowrap; }
+.char-card .cc-role { font-size: 11.5px; opacity: 0.7; }
 .char-card .cc-tag { opacity: 0.92; color: #ffe9a8; text-align: center; line-height: 1.25; min-height: 2.5em; display: flex; align-items: center; }
 .char-card.selected {
   border-color: #ffffff;
@@ -270,7 +270,7 @@ input {
 /* ---------- 좁은 화면 ---------- */
 @media (max-width: 900px) {
   .lobby-main { grid-template-columns: 240px 1fr; }
-  #char-cards { grid-template-columns: repeat(3, 1fr); }
+  #char-cards { grid-template-columns: repeat(5, 1fr); }
 }
 /* 이름이 길어도 한 줄로 (넘치면 …) */
 .tl-nick { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
@@ -285,7 +285,7 @@ input {
 
 @media (max-height: 560px) {
   .lobby-main { flex: none; grid-template-columns: 210px 1fr; }
-  #char-cards { grid-template-columns: repeat(6, 1fr); gap: 5px; }
+  #char-cards { grid-template-columns: repeat(9, 1fr); gap: 4px; }
   .char-card .cc-role { display: block; font-size: 10.5px; min-height: 0; }
   .char-card .cc-name { font-size: 13px; }
   .tl-char { display: none; }
@@ -301,8 +301,9 @@ input {
   .btn-sub { height: 40px; font-size: 15px; }
   #lobby-screen { padding: 8px 10px; gap: 6px; }
   .lobby-code { font-size: 20px; }
-  .char-card .cc-icon { width: 64px; height: 64px; }
+  .char-card .cc-icon { width: 100%; max-width: 58px; height: auto; }
   .char-card { padding: 4px 2px; }
+  .char-card .cc-tag { display: none; }
   .cd-line { font-size: 12px; }
   .cd-levels { display: none; }
   .team-col li { height: 30px; }
@@ -492,3 +493,12 @@ body[data-state="TEACHER_LOGIN"] #teacher-screen { display: flex; }
 }
 #app-toast.show { transform: translate(-50%, 0); opacity: 1; }
 #app-toast.warn { border-color: #ff9db0; color: #ff9db0; box-shadow: 0 0 18px rgba(255, 157, 176, 0.4); }
+
+/* 캐릭터 9종: 화면이 좁으면 한 줄 특징을 두 줄까지만 (카드가 너무 길어지지 않게) */
+@media (max-width: 1100px) {
+  .char-card .cc-tag { font-size: 10.5px; min-height: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .char-card .cc-name { font-size: 14px; }
+}
+@media (max-height: 560px) {
+  .char-card .cc-tag { display: none; }
+}

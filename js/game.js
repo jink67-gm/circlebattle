@@ -116,6 +116,7 @@ const Game = (function () {
     document.getElementById('btn-restart').addEventListener('click', backToLobby);
     setupSpecialControls();
     Mission.init();
+    Task.init(); // 미션 모드 미니게임
     setupMissionControls();
     Settings.init(); // STEP 18
     Results.init();  // STEP 19
@@ -187,6 +188,7 @@ const Game = (function () {
     Settings.close(true);
     resetState();
     Mission.close(false);
+    Task.close(false);
     UI.resetMatchUI();
     state.mode = cfg.mode || 'practice';
     state.matchId = cfg.matchId || 'm' + Date.now().toString(36); // STEP 19: 결과 저장용
@@ -196,6 +198,8 @@ const Game = (function () {
     document.getElementById('btn-results-view').hidden = true;
     state.viewMode = cfg.viewMode || 'play';
     Object.assign(state.settings, cfg.settings || {});
+    if (params.get('mode') === 'mission') state.settings.mode = 'mission'; // 시험용 주소 (?mode=mission)
+    UI.setMode(state.settings.mode);
 
     // 빠른 시험 (?quick=1): 1분 경기, 목표 10점, 5초마다 점수
     if (params.get('quick') === '1') {
@@ -292,6 +296,7 @@ const Game = (function () {
   // 경기 멈추기 (대기방으로 가거나, 방이 닫혔을 때)
   function stopMatch() {
     Mission.close(false);
+    Task.close(false);
     state.phase = 'idle';
     Input.setEnabled(false);
     UI.resetMatchUI();
@@ -393,6 +398,7 @@ const Game = (function () {
 
     // 수정 STEP 2: 점령 준비(3초 버티기)와 점령 문제 시간
     Zones.updatePrep(state.zones, state.players, dt, CONFIG.CAPTURE.PREP_SEC);
+    if (isMissionMode()) autoActivateZones();
     updateCaptureTimers(dt);
 
     // 점령 게이지와 팀 점수
@@ -583,7 +589,7 @@ const Game = (function () {
       state.aim = null;
       state.specialPreview = null;
       state.ultPreview = null;
-      if (p.inMission) { Mission.close(false); missionCancelledToast(); } // 풀던 문제는 다음에 다시 (보상 없음)
+      if (p.inMission) { Mission.close(false); Task.close(false); missionCancelledToast(); } // 풀던 문제는 다음에 다시 (보상 없음)
     },
     // STEP 19: 교사 기기가 계산한 내 기록
     onResult(rec) {
@@ -688,11 +694,25 @@ const Game = (function () {
     });
   }
 
+  // ---------------- 미션 모드 (문제 없이) ----------------
+  function isMissionMode() { return state.settings.mode === 'mission'; }
+  // 점령: 3초 버티면 문제 없이 바로 활성화 (혼자·교사 기기)
+  function autoActivateZones() {
+    state.players.forEach((p) => {
+      if (!p.alive || p.inCapQ || !p.capReady || p.capReady !== p.zoneId) return;
+      const zid = p.capReady;
+      p.capReady = null;
+      p.capPrep = 0;
+      activateZone(p, zid, true); // 소리는 watchSounds 가 (활성화가 바뀐 것을 보고) 냄
+    });
+  }
+
   // 지금 점령 문제를 열 수 있는지 (3초 버티기 완료, 지금 서 있는 존)
   function canOpenCapture(me) {
     if (!me || !me.alive || me.inCapQ || me.capWait || me.inMission) return false;
     if (state.phase !== 'playing' && state.phase !== 'overtime') return false;
     if (!me.capReady || me.capReady !== me.zoneId || me.capRetry > 0) return false;
+    if (isMissionMode()) return false; // 미션 모드: 문제 없이 교사 기기가 바로 활성화
     return Zones.needsActivation(zoneById(me.capReady), me.team);
   }
 
@@ -782,7 +802,7 @@ const Game = (function () {
     else p.capRetry = CONFIG.CAPTURE.RETRY_SEC;
   }
 
-  function activateZone(p, zoneId) {
+  function activateZone(p, zoneId, noQuestion) {
     if (state.phase !== 'playing' && state.phase !== 'overtime') return false;
     if (!Zones.activate(state.zones, zoneId, p.team)) return false; // 이미 활성화했거나 우리 존
     const z = zoneById(zoneId);
@@ -791,7 +811,7 @@ const Game = (function () {
     // 새 STEP 3: 존에서 큰 빛 고리가 퍼지고 "ZONE ACTIVATED!"
     addEffect({ kind: 'zoneActivated', x: z.x, y: z.y, color: team.color, life: 1.8, radius: z.r, text: 'ZONE ACTIVATED!' });
     uiAll('showToast', 'ZONE ACTIVATED! · ' + zoneId + '존 점령 활성화!',
-      team.name + '팀 ' + p.nick + ' 정답 → 이제 ' + zoneId + '존에 머물면 게이지가 올라가요', team.color, 3200);
+      team.name + '팀 ' + p.nick + (noQuestion ? ' 3초 버티기 성공' : ' 정답') + ' → 이제 ' + zoneId + '존에 머물면 게이지가 올라가요', team.color, 3200);
     return true;
   }
 
@@ -811,6 +831,12 @@ const Game = (function () {
       kind,
       failed: result.failed || null,
     };
+    // 미션 모드 미니게임은 학습 기록(수학 문제)에 넣지 않고 성공 횟수만 셈
+    if (result.question.category === 'task') {
+      p.stats.tasks = (p.stats.tasks || 0) + 1;
+      if (result.correct) p.stats.taskOk = (p.stats.taskOk || 0) + 1;
+      return entry;
+    }
     p.missionLog.push(entry);
     return entry;
   }
@@ -831,6 +857,7 @@ const Game = (function () {
 
   function saveRecords(winner, reason) {
     const records = state.players.map(Results.recordOf);
+    if (isMissionMode()) return records; // 미션 모드: 수학 문제가 없으므로 학습 결과에 남기지 않음
     const room = typeof Lobby !== 'undefined' && Lobby.room();
     Results.saveMatch({
       id: state.matchId, room: room && room.code ? room.code : '', winner, reason,
@@ -842,6 +869,7 @@ const Game = (function () {
 
   function showRecords() {
     const r = state.result;
+    Results.setMode(state.settings.mode);
     let records = null;
     if (isTeacherDevice()) {
       records = saveRecords(r.winner, r.reason);
@@ -898,7 +926,7 @@ const Game = (function () {
     // 혼자 연습: 설정 창을 연 동안 멈춤 → 닫으면 그 자리부터
     if (state.paused) AudioManager.pauseBGM(); else AudioManager.resumeBGM();
     // 수학 문제 창이 열려 있으면 배경음을 살짝 작게 (문제 풀이에 집중)
-    const ducking = typeof Mission !== 'undefined' && Mission.isOpen();
+    const ducking = typeof Mission !== 'undefined' && (Mission.isOpen() || Task.isOpen());
     if (ducking !== lastDuck) { lastDuck = ducking; AudioManager.duckBGM(ducking); }
   }
   let lastDuck = false;
@@ -946,7 +974,7 @@ const Game = (function () {
     if (now.me && prev.me) {
       if (now.me.alive && prev.me.alive && now.me.hp < prev.me.hp) {
         AudioManager.playSFX('hurt');
-        if (me.inMission) Mission.hurt(); // 수정 STEP 4: 터미널 문제 중 공격받음 → 창이 빨갛게 흔들림
+        if (me.inMission) { Mission.hurt(); Task.hurt(); } // 수정 STEP 4: 터미널 문제 중 공격받음 → 창이 빨갛게 흔들림
       }
       if (prev.me.alive && !now.me.alive) AudioManager.playSFX('knockout');
       if (!prev.me.alive && now.me.alive) AudioManager.playSFX('respawn');
@@ -1053,6 +1081,7 @@ const Game = (function () {
     state.result = { winner, reason };
     state.aim = null;
     Mission.close(false);
+    Task.close(false);
     Input.setEnabled(false);
     UI.updateCaptureButton(null, state.zones);
     UI.updateMissionButton(null, null, 0);
@@ -1079,13 +1108,14 @@ const Game = (function () {
   // 폭력적인 표현 없이, 에너지가 흩어졌다가 시작 지역에서 다시 모이는 효과를 보여줍니다.
   function onKnockout(p) {
     addEffect({ kind: 'recharge', x: p.x, y: p.y, color: CONFIG.TEAMS[p.team].color, life: 0.7 });
-    if (p.isLocal && p.inMission) { Mission.close(false); missionCancelledToast(); } // 풀던 문제는 다음에 다시 (보상 없음)
+    if (p.isLocal && p.inMission) { Mission.close(false); Task.close(false); missionCancelledToast(); } // 풀던 문제는 다음에 다시 (보상 없음)
     // (재충전·재등장 소리는 watchSounds 가 체력 변화를 보고 냄)
   }
 
   // 수정 STEP 4: 터미널 문제 중 체력 0 → 도전 취소 (보상 없음), 재등장 뒤 다시 터미널로
   function missionCancelledToast() {
-    UI.showToast('문제 도전 취소 · 에너지 충전 중', '다시 나타나면 터미널에서 같은 문제에 다시 도전해요', '#ff9db0', 3500);
+    if (isMissionMode()) UI.showToast('미션 취소 · 에너지 충전 중', '다시 나타나면 터미널에서 다시 도전해요', '#ff9db0', 3500);
+    else UI.showToast('문제 도전 취소 · 에너지 충전 중', '다시 나타나면 터미널에서 같은 문제에 다시 도전해요', '#ff9db0', 3500);
   }
 
   function onRespawn(p) {
@@ -1209,11 +1239,14 @@ const Game = (function () {
       AudioManager.playSFX('skill-blaster'); // STEP 17
     } else if (ev.type === 'damage') {
       const target = findPlayer(ev.targetId);
-      if (target) applyDamage(target, ev.damage, findPlayer(ev.ownerId), ev.x, ev.y, CHARACTERS[ev.charId].accent, 'skill');
+      // 봄버 융단 폭격은 스킬 원(폭발)을 쓰지만 궁극기 피해로 셈 (궁극기로 궁극기를 채우지 않음)
+      if (target) applyDamage(target, ev.damage, findPlayer(ev.ownerId), ev.x, ev.y, CHARACTERS[ev.charId].accent, ev.ult ? 'ult' : 'skill');
     } else if (ev.type === 'blocked') {
       onShieldBlock(ev.areaId, ev.x, ev.y, ev.damage);
     } else if (ev.type === 'knockback') {
-      knockPlayer(findPlayer(ev.targetId), ev.dx, ev.dy);
+      const t = findPlayer(ev.targetId);
+      knockPlayer(t, ev.dx, ev.dy);
+      if (ev.pull && t && t.alive) Ultimate.onPull(findPlayer(ev.ownerId), ev.pull); // 매그넷: 실제로 끌어당긴 거리
     } else if (ev.type === 'turretHit') {
       damageTurret(ev.areaId, ev.damage, ev.x, ev.y, CHARACTERS[ev.charId].accent, findPlayer(ev.ownerId));
     } else if (ev.type === 'heal') {
@@ -1284,7 +1317,7 @@ const Game = (function () {
       return Skills.clampTarget(p, p.x + aim.dx * range, p.y + aim.dy * range);
     }
     // 'self' / 'tap'
-    if (sp.type === 'blast') {
+    if (sp.type === 'blast' || sp.type === 'pull' || sp.type === 'radar') {
       // 블래스터: 던질 수 있는 거리 안의 가장 가까운 상대, 없으면 바라보는 방향 6m
       const target = findAutoTarget(p, sp.castRange);
       if (target) return Skills.clampTarget(p, target.x, target.y);
@@ -1294,6 +1327,7 @@ const Game = (function () {
       const range = Skills.castRangeOf(p);
       return Skills.clampTarget(p, p.x + Math.cos(p.facing) * range, p.y + Math.sin(p.facing) * range);
     }
+    if (sp.type === 'mine') return Skills.clampTarget(p, p.x + Math.cos(p.facing) * 1.5, p.y + Math.sin(p.facing) * 1.5); // 봄버: 바로 앞
     return { x: p.x, y: p.y };
   }
 
@@ -1345,7 +1379,7 @@ const Game = (function () {
   }
 
   function showLocked() {
-    UI.showToast('🔒 스킬 잠금', '에너지 터미널에서 수학 문제를 맞히면 LEVEL 1 해금!', '#ffd84d');
+    UI.showToast('🔒 스킬 잠금', isMissionMode() ? '에너지 터미널에서 미션을 성공하면 LEVEL 1 해금!' : '에너지 터미널에서 수학 문제를 맞히면 LEVEL 1 해금!', '#ffd84d');
   }
 
   // 특수기를 실제로 씀 (혼자·교사 기기. 학생 명령도 여기로)
@@ -1434,12 +1468,25 @@ const Game = (function () {
     const angle = aim.kind === 'cancel' ? p.facing : ultAngle(p, aim.kind === 'self' ? { kind: 'tap' } : aim);
     const pv = { charId: p.charId, team: p.team, x: p.x, y: p.y, angle, ready: Ultimate.canUse(p) === 'ok',
       cancel: aim.kind === 'cancel', name: st.name, r: 0, range: 0, width: 0, endDist: 0 };
-    if (p.charId === 'blaster') {
+    if (p.charId === 'blaster' || p.charId === 'ranger') {
       pv.range = st.range;
       pv.width = st.width;
       const x1 = p.x + Math.cos(angle) * st.range, y1 = p.y + Math.sin(angle) * st.range;
-      const t = Collision.segmentHitsSolid(p.x, p.y, x1, y1, Math.min(0.3, st.width * 0.4));
+      const t = st.pierceWalls ? null : Collision.segmentHitsSolid(p.x, p.y, x1, y1, Math.min(0.3, st.width * 0.4));
       pv.endDist = t === null ? st.range : Math.max(0.5, t * st.range);
+    } else if (p.charId === 'bomber') {
+      // 융단 폭격: 폭탄이 떨어질 띠 (벽 너머에도 떨어짐)
+      pv.range = 1.8 + (st.count - 1) * st.spacing + st.r;
+      pv.width = st.r;
+      pv.endDist = pv.range;
+    } else if (p.charId === 'magnet') {
+      // 블랙홀: 앞쪽에 생길 원
+      const x1 = p.x + Math.cos(angle) * st.dist, y1 = p.y + Math.sin(angle) * st.dist;
+      const t = Collision.segmentHitsSolid(p.x, p.y, x1, y1, 0.3);
+      const d = t === null ? st.dist : Math.max(1, t * st.dist - 0.8);
+      pv.cx = p.x + Math.cos(angle) * d;
+      pv.cy = p.y + Math.sin(angle) * d;
+      pv.r = st.r;
     } else if (p.charId === 'guardian') {
       // 방패 돌진: 돌진할 길 (벽에서 멈춤)
       pv.range = st.dist;
@@ -1454,7 +1501,7 @@ const Game = (function () {
   }
 
   const ULT_WHY = {
-    locked: ['🔒 궁극기 잠금', '에너지 터미널 문제를 2번 맞히면 LEVEL 2 · 궁극기 해금!'],
+    locked: ['🔒 궁극기 잠금', '에너지 터미널 미션(문제)을 2번 성공하면 LEVEL 2 · 궁극기 해금!'],
     charging: ['궁극기 충전 중', '게이지가 100%가 되면 쓸 수 있어요'],
     active: ['궁극기 사용 중', '효과가 끝나면 다시 충전돼요'],
   };
@@ -1535,6 +1582,7 @@ const Game = (function () {
   function openMission() {
     const me = state.localPlayer;
     if (missionStatus(me) !== 'ready') return;
+    if (isMissionMode()) { openTask(me); return; }
     // 문제은행의 문제를 복사해서 사용 (틀린 횟수 등을 적어도 원본은 그대로)
     // 수정 STEP 4: 아직 스킬을 키울 수 있으면 35%는 내 캐릭터 스킬 범위와 연결된 문제 (나머지는 여러 유형)
     let q = me.pendingQuestion;
@@ -1563,6 +1611,20 @@ const Game = (function () {
     });
   }
 
+  // 미션 모드: 수학 문제 대신 미니게임 (task.js) — 결과는 수학 미션과 똑같이 처리
+  function openTask(me) {
+    me.inMission = true;
+    Input.setEnabled(false);
+    GameState.change(STATES.MATH_MISSION);
+    Task.open({
+      used: me.missionsUsed, limit: state.settings.missionLimit,
+      goal: missionGoalText(me), dock: missionDock(me), level: Skills.levelOf(me),
+    }, {
+      onFinish: (result) => onMissionFinish(me, result),
+      onClose: () => endMission(me),
+    });
+  }
+
   // 새 STEP 2: 추적 카메라에서는 내 캐릭터가 화면 어디에 있는지로 정함
   //   (맵 끝이라 캐릭터가 화면 한쪽에 있으면 반대쪽, 가운데면 상대가 오는 쪽을 가리지 않게 우리 진영 쪽)
   function missionDock(me) {
@@ -1575,11 +1637,12 @@ const Game = (function () {
   // 수정 STEP 4: 문제 창 위쪽 안내 / 정답일 때 보여줄 글
   function missionGoalText(me) {
     const lv = Skills.levelOf(me);
-    if (boostMode(me)) return '정답이면 TEAM BOOST! 우리 팀 전체에 도움 · 무적 아님! 공격을 조심하세요';
+    const ok = isMissionMode() ? '성공하면 ' : '정답이면 ';
+    if (boostMode(me)) return ok + 'TEAM BOOST! 우리 팀 전체에 도움 · 무적 아님! 공격을 조심하세요';
     // 궁극기: LEVEL 1 고유 스킬 → LEVEL 2 궁극기 해금 → LEVEL 3 MAX 스킬·궁극기 강화
     const what = lv === 0 ? 'LEVEL 1 · 고유 스킬 해금' : lv + 1 === ULT_UNLOCK_LEVEL ? 'LEVEL 2 · 궁극기 해금'
       : lv + 1 === SKILL_LEVEL_MAX ? 'LEVEL 3 MAX · 스킬+궁극기 강화' : 'LEVEL ' + (lv + 1);
-    return '정답이면 ' + what + ' · 무적 아님! 공격을 조심하세요';
+    return ok + what + ' · 무적 아님! 공격을 조심하세요';
   }
   function missionCorrectText(me) {
     const lv = Skills.levelOf(me);
@@ -1601,8 +1664,10 @@ const Game = (function () {
     const wasBoost = result.correct && boostMode(me);
     // 수정 STEP 5: TEAM BOOST 뒤에는 개인 쿨타임 30초 (계속 문제만 풀어 팀 버프를 쌓지 못하게)
     me.missionCooldown = wasBoost ? Math.max(state.missionCooldownSec, CONFIG.TEAM_BOOST.COOLDOWN_SEC) : state.missionCooldownSec;
-    me.usedQuestionIds.push(result.question.id); // 같은 문제는 다시 내지 않음
-    Questions.markSeen(result.question);        // 이 기기에서 본 문제 기억 (다음 경기에도 다시 안 냄)
+    if (result.question.category !== 'task') {
+      me.usedQuestionIds.push(result.question.id); // 같은 문제는 다시 내지 않음
+      Questions.markSeen(result.question);        // 이 기기에서 본 문제 기억 (다음 경기에도 다시 안 냄)
+    }
     const E = CONFIG.ENERGY;
     const before = me.energy;
     const out = applyMissionResult(me, result);
@@ -1612,7 +1677,8 @@ const Game = (function () {
       Sync.sendCommand({ k: 'm', ok: result.correct ? 1 : 0, h: result.hintShown ? 1 : 0, rw: result.reward || '',
         wc: result.wrongCount | 0, ts: Math.round(result.timeSec * 10) / 10,
         qi: String(q.id), qt: q.type || 0, qc: q.category || '', qd: q.difficulty || 0,
-        qx: Questions.plainText(q).slice(0, 200), qa: Questions.answerText(q) }, out.energy);
+        qx: (q.category === 'task' ? q.text : Questions.plainText(q)).slice(0, 200),
+        qa: q.category === 'task' ? q.answerText : Questions.answerText(q) }, out.energy);
     }
     const gained = me.energy - before;
     const energyText = '⚡ +' + out.energy + (gained < out.energy ? ' (최대 ' + E.MAX + ')' : '') +
@@ -1631,10 +1697,10 @@ const Game = (function () {
     } else if (wasBoost && (out.boostId || state.netRole === 'client')) {
       // TEAM BOOST 알림은 onTeamBoost 가 (모든 팀원 기기에서) 보여줌
     } else if (result.correct) {
-      UI.showToast((result.hintShown ? '힌트로 해결! ' : '미션 성공! ') + energyText, result.question.explanation, '#4ff0c0', 3000);
+      UI.showToast((result.hintShown ? '힌트로 해결! ' : '미션 성공! ') + energyText, result.question.explanation || '', '#4ff0c0', 3000);
       addEffect({ kind: 'spawn', x: me.x, y: me.y, color: '#ffd84d', life: 0.6, pid: me.id });
     } else {
-      UI.showToast('다음엔 맞힐 수 있어요! ' + energyText, result.question.explanation, '#9ee8ff', 3500);
+      UI.showToast((isMissionMode() ? '아쉬워요! 다음엔 성공할 수 있어요! ' : '다음엔 맞힐 수 있어요! ') + energyText, result.question.explanation || '', '#9ee8ff', 3500);
     }
   }
 

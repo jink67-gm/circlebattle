@@ -71,6 +71,7 @@ const CONFIG = {
 
   // ---------------- 교사가 방을 만들 때의 기본 설정 ----------------
   ROOM_DEFAULTS: {
+    mode: 'math',                 // 게임 모드: 'math' 수학 모드(문제 풀기) / 'mission' 미션 모드(문제 없이 미니게임)
     gameMinutes: 8,               // 5 / 8 / 10
     targetScore: 30,              // 20 / 30 / 40
     difficulty: 'normal',         // 'easy' / 'normal' / 'hard'
@@ -87,6 +88,7 @@ const CONFIG = {
 
   // 교사 설정 화면에서 고를 수 있는 값들
   ROOM_OPTIONS: {
+    mode: ['math', 'mission'],
     gameMinutes: [5, 8, 10],
     targetScore: [20, 30, 40],
     difficulty: ['easy', 'normal', 'hard'],
@@ -190,6 +192,9 @@ const CONFIG = {
       speeder:  { hit: 3.5, capture: 0.5, assist: 6 },    // 명중 1번 → 3.5% · 점령 게이지 1㎡ → 0.5% · 상대를 쓰러뜨리는 데 함께함 → 6%
       engineer: { device: 0.8, defend: 0.5 },             // 터렛이 준 실제 피해 1 → 0.8% · 터렛 원 안의 상대 1명·1초 → 0.5% (최대 2명)
       frost:    { slow: 2.2 },                            // 상대 1명을 1초 동안 실제로 느리게 함 → 2.2%
+      magnet:   { pull: 2.4, damage: 0.3 },               // 상대를 실제로 끌어당긴 거리 1m → 2.4% · 준 피해 1 → 0.3%
+      bomber:   { damage: 0.4 },                          // 기본 공격·지뢰로 준 실제 피해 1 → 0.4% (지뢰 한 방이 커서 조금 낮게)
+      ranger:   { damage: 0.5, mark: 1.2 },               // 준 피해 1 → 0.5% · 레이더로 상대 1명을 1초 찾아냄 → 1.2%
     },
     // 교실 피드백: 게이지가 너무 천천히 참 → 위 비율 전체에 곱하는 값 + 가만히 있어도 조금씩 참
     CHARGE_MULT: 1.6,      // 역할 행동으로 차는 양 × 1.6

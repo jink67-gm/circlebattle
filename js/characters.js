@@ -1,5 +1,5 @@
 /* ============================================================
-   서클 배틀 - 캐릭터 6종 (characters.js)
+   서클 배틀 - 캐릭터 9종 (characters.js)
    ------------------------------------------------------------
    모든 캐릭터 능력치는 이 파일에서 관리합니다. (플레이 테스트 후 조절)
    거리·속도 단위: m, m/s   /  시간 단위: 초
@@ -20,6 +20,7 @@
    special 안의 값 (STEP 9)
      type       'blast' 폭발 / 'shield' 보호막 / 'heal' 회복존 / 'blink' 순간이동
                 'turret' 터렛 / 'slow' 둔화지역
+                'pull' 끌어당김(매그넷) / 'mine' 지뢰(봄버) / 'radar' 레이더(레인저)
      castRange  원의 중심을 놓을 수 있는 최대 거리 (m). 0이면 내 자리
      cost       한 번 쓰는 데 드는 에너지(⚡) — 레벨과 상관없이 같음 (수정 STEP 4)
      levels     수정 STEP 4: 스킬 성장 LEVEL 1·2·3 (에너지 터미널 문제를 맞힐 때마다 한 단계)
@@ -201,10 +202,80 @@ const CHARACTERS = {
       ] },
     accent: '#9ee8ff', emblem: 'snow',
   },
+  // =========================================================
+  //  새 캐릭터 3종 (매그넷 · 봄버 · 레인저)
+  // =========================================================
+  magnet: {
+    id: 'magnet', name: '매그넷', role: '제어형', tagline: '상대를 끌어당기는 자석',
+    hp: 105, speed: 4.6,
+    // 느리고 큰 전자기 구체 (맞히기 쉽지만 한 발은 보통)
+    attack: { name: '전자기 구체', damage: 15, range: 8, reloadSec: 1.3, ammo: 4, shape: 'orb', speed: 12, size: 0.3 },
+    // 자석 끌어당김: 원을 놓는 순간 원 안의 상대를 가운데로 끌어당기고, 1초마다 다시 조금씩 끌어당기며 찌릿 피해
+    //   pull  처음 끌어당기는 거리(m, 가운데보다 더 끌려가지는 않음) — 그 뒤 1초마다 절반만큼
+    //   → 블래스터 폭발·프로스트 냉기와 함께 쓰면 좋음 (팀 협동)
+    special: { name: '자석 끌어당김', type: 'pull', castRange: 9, cost: 25,
+      desc: '원 안의 상대를 가운데로 끌어당김 · 1초마다 다시 끌어당기며 찌릿 피해',
+      levels: [
+        { r: 2.5, duration: 3, pull: 1.6, dps: 3 },
+        { r: 3.5, duration: 3.5, pull: 2.2, dps: 4 },
+        { r: 3.5, duration: 4, pull: 2.8, dps: 5, slowFactor: 0.8 }, // MAX: 범위는 LV2 그대로 · 원 안 상대 20% 느리게
+      ] },
+    // 궁극기: 바라보는 쪽 앞에 블랙홀 — 계속 끌어당기다가 마지막에 펑! (피해는 최대 체력의 60%까지)
+    //   dist 블랙홀이 생기는 거리 · step 0.4초마다 끌어당기는 거리 · damage 마지막 폭발 피해
+    ultimate: { name: '블랙홀', desc: '앞쪽에 블랙홀을 만들어 상대를 계속 끌어당긴 뒤 폭발',
+      levels: [
+        { r: 4.5, dist: 7, duration: 2.5, step: 0.9, damage: 30 },
+        { r: 5.5, dist: 8, duration: 3, step: 1.1, damage: 38 },
+      ] },
+    accent: '#ff7a59', emblem: 'magnet',
+  },
+  bomber: {
+    id: 'bomber', name: '봄버', role: '함정형', tagline: '지뢰를 숨기는 함정형',
+    hp: 100, speed: 4.6,
+    // 가까이서 강한 폭탄 (사거리가 짧고 느림)
+    attack: { name: '미니 폭탄', damage: 22, range: 6.5, reloadSec: 1.5, ammo: 3, shape: 'orb', speed: 11, size: 0.3 },
+    // 함정 지뢰: 놓은 곳에 원 모양 지뢰 (상대에게는 아주 희미하게만 보임) — 상대가 원에 들어오면 펑! 피해 + 밀어내기
+    //   arm 놓고 나서 작동하기까지(초) · maxCount 한 번에 놓을 수 있는 수 (넘으면 가장 오래된 것이 사라짐)
+    special: { name: '함정 지뢰', type: 'mine', castRange: 5, cost: 20, arm: 0.8,
+      desc: '원 모양 지뢰를 숨겨 둠 · 상대가 원에 들어오면 폭발(피해 + 밀어내기) · 점령지역 지키기에 좋음',
+      levels: [
+        { r: 2, duration: 20, damage: 24, knockback: 1.5, maxCount: 1 },
+        { r: 2.5, duration: 24, damage: 28, knockback: 2.0, maxCount: 2 },
+        { r: 2.5, duration: 28, damage: 34, knockback: 2.5, maxCount: 3 }, // MAX: 범위는 LV2 그대로 · 지뢰 3개까지
+      ] },
+    // 궁극기: 바라보는 쪽으로 줄지어 폭격 — 가까운 곳부터 차례로 펑펑 (원마다 피해 + 밀어내기, 최대 체력의 60%까지)
+    ultimate: { name: '융단 폭격', desc: '바라보는 쪽으로 폭탄이 줄지어 떨어짐 · 원마다 피해 + 밀어내기',
+      levels: [
+        { count: 5, spacing: 2.2, r: 2, damage: 22, knockback: 1.0, delay: 0.6, step: 0.18 },
+        { count: 7, spacing: 2.2, r: 2.3, damage: 26, knockback: 1.4, delay: 0.55, step: 0.15 },
+      ] },
+    accent: '#ffa63d', emblem: 'bomb',
+  },
+  ranger: {
+    id: 'ranger', name: '레인저', role: '저격형', tagline: '멀리서 정확한 저격수',
+    hp: 85, speed: 4.9,
+    // 사거리가 가장 길고 빠른 저격탄 — 대신 탄약 3발, 충전이 느리고 체력이 낮음
+    attack: { name: '저격탄', damage: 22, range: 13, reloadSec: 1.8, ammo: 3, shape: 'bolt', speed: 30, size: 0.15 },
+    // 레이더 스캔: 원 안의 상대를 찾아냄 — 부쉬에 숨어도 드러나고 「표적」(받는 피해 증가)
+    special: { name: '레이더 스캔', type: 'radar', castRange: 11, cost: 20,
+      desc: '원 안의 상대를 찾아냄 · 부쉬에 숨어도 드러남 · 표적이 되어 받는 피해 증가',
+      levels: [
+        { r: 3, duration: 5, weakPct: 0.1 },
+        { r: 4, duration: 6, weakPct: 0.15 },
+        { r: 4, duration: 8, weakPct: 0.2, linger: 2 }, // MAX: 범위는 LV2 그대로 · 원을 나가도 2초 더 드러남
+      ] },
+    // 궁극기: 잠깐 조준한 뒤 아주 빠르고 긴 레일건 — 여러 명 관통 (MAX 는 벽도 뚫음)
+    ultimate: { name: '관통 레일건', desc: '0.7초 조준 뒤 아주 긴 레일건 발사 · 여러 명 관통 (LEVEL 3 MAX 는 벽도 관통)',
+      levels: [
+        { charge: 0.7, damage: 46, range: 24, width: 0.45, speed: 42, knockback: 0.6 },
+        { charge: 0.6, damage: 56, range: 28, width: 0.55, speed: 46, knockback: 0.8, pierceWalls: true },
+      ] },
+    accent: '#3fe0c5', emblem: 'scope',
+  },
 };
 
 // 선택 화면 등에서 쓸 순서
-const CHARACTER_ORDER = ['blaster', 'guardian', 'medic', 'speeder', 'engineer', 'frost'];
+const CHARACTER_ORDER = ['blaster', 'guardian', 'medic', 'speeder', 'engineer', 'frost', 'magnet', 'bomber', 'ranger'];
 
 // 모든 캐릭터의 몸 크기(반지름, m). 크기가 같아야 공정합니다.
 const PLAYER_RADIUS = 0.7;

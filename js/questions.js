@@ -719,6 +719,7 @@ const Questions = (function () {
   const SKILL_WORD = {
     blaster: '에너지 폭발 범위', guardian: '에너지 방벽이 그리는 원', medic: '회복존',
     speeder: '순간이동할 수 있는 범위', engineer: '터렛 공격 범위', frost: '냉기 지역',
+    magnet: '자석이 끌어당기는 범위', bomber: '지뢰가 터지는 범위', ranger: '레이더가 찾아내는 범위',
   };
   const SKILL_MIX = {
     easy:   { S1: 0.6, S4: 0.4 },

@@ -101,6 +101,28 @@ const SkillFx = (function () {
         }
         c.stroke();
         break;
+      case 'magnet': // 말굽자석
+        c.lineWidth = s * 0.38;
+        c.arc(0, -s * 0.1, s * 0.55, Math.PI, 0);
+        c.moveTo(-s * 0.55, -s * 0.1); c.lineTo(-s * 0.55, s * 0.75);
+        c.moveTo(s * 0.55, -s * 0.1); c.lineTo(s * 0.55, s * 0.75);
+        c.stroke();
+        break;
+      case 'bomb': // 폭탄 + 심지
+        c.arc(-s * 0.1, s * 0.15, s * 0.65, 0, TAU);
+        c.fill();
+        c.beginPath();
+        c.moveTo(s * 0.3, -s * 0.35); c.quadraticCurveTo(s * 0.6, -s * 0.9, s * 0.9, -s * 0.75);
+        c.lineWidth = s * 0.2;
+        c.stroke();
+        break;
+      case 'scope': // 조준경
+        c.lineWidth = s * 0.2;
+        c.arc(0, 0, s * 0.7, 0, TAU);
+        c.moveTo(0, -s); c.lineTo(0, -s * 0.3); c.moveTo(0, s); c.lineTo(0, s * 0.3);
+        c.moveTo(-s, 0); c.lineTo(-s * 0.3, 0); c.moveTo(s, 0); c.lineTo(s * 0.3, 0);
+        c.stroke();
+        break;
     }
     c.restore();
   }
@@ -149,8 +171,13 @@ const SkillFx = (function () {
   function drawArea(c, a, time) {
     const team = CONFIG.TEAMS[a.team];
     const lv = a.level || 1;
+    // 봄버 지뢰는 상대 화면에서 아주 희미하게만 (숨겨 둔 함정)
+    if (a.kind === 'mine' && a.foe) { c.save(); areaMine(c, a, time, lv, true); c.restore(); return; }
     c.save();
     switch (a.kind) {
+      case 'pull': areaPull(c, a, time, lv); break;
+      case 'mine': areaMine(c, a, time, lv, false); break;
+      case 'radar': areaRadar(c, a, time, lv); break;
       case 'blast': areaBlast(c, a, time, lv); break;
       case 'shield': areaWall(c, a, time, lv, team); break;
       case 'heal': areaHeal(c, a, time, lv); break;
@@ -252,6 +279,132 @@ const SkillFx = (function () {
       c.moveTo(a.x, a.y - s); c.lineTo(a.x, a.y + s);
       c.stroke();
     }
+  }
+
+  // ---------------- 매그넷 자석 끌어당김 ----------------
+  //  주황빛 자기장: 바깥에서 가운데로 줄어드는 고리 + 가운데를 향한 화살표 + 가운데 말굽자석
+  function areaPull(c, a, time, lv) {
+    const col = lv >= 3 ? GOLD : '#ff7a59';
+    const g = c.createRadialGradient(a.x, a.y, 0, a.x, a.y, a.r);
+    g.addColorStop(0, H.hexAlpha(col, 0.32));
+    g.addColorStop(1, H.hexAlpha(col, 0.08));
+    c.fillStyle = g;
+    c.beginPath(); c.arc(a.x, a.y, a.r, 0, TAU); c.fill();
+    c.strokeStyle = H.hexAlpha(col, 0.9);
+    c.lineWidth = 0.1;
+    c.stroke();
+    // 안으로 줄어드는 고리 3개
+    for (let i = 0; i < 3; i++) {
+      const t = (time * 0.9 + i / 3) % 1;
+      c.strokeStyle = H.hexAlpha(col, 0.55 * (1 - t) + 0.1);
+      c.lineWidth = 0.06;
+      c.beginPath(); c.arc(a.x, a.y, Math.max(0.2, a.r * (1 - t)), 0, TAU); c.stroke();
+    }
+    // 가운데를 향한 화살표
+    const n = 6 + lv * 2;
+    c.strokeStyle = 'rgba(255, 240, 225, 0.85)';
+    c.lineWidth = 0.07;
+    c.lineCap = 'round';
+    for (let i = 0; i < n; i++) {
+      const ang = i * TAU / n + time * 0.4;
+      const d = a.r * (0.85 - ((time * 0.7 + i * 0.13) % 1) * 0.45);
+      const x = a.x + Math.cos(ang) * d, y = a.y + Math.sin(ang) * d;
+      const ix = -Math.cos(ang), iy = -Math.sin(ang);
+      c.beginPath();
+      c.moveTo(x - iy * 0.16 - ix * 0.12, y + ix * 0.16 - iy * 0.12); c.lineTo(x + ix * 0.1, y + iy * 0.1);
+      c.lineTo(x + iy * 0.16 - ix * 0.12, y - ix * 0.16 - iy * 0.12);
+      c.stroke();
+    }
+    // 가운데 말굽자석
+    c.save();
+    c.translate(a.x, a.y);
+    c.rotate(Math.sin(time * 6) * 0.15);
+    c.lineWidth = 0.22;
+    c.strokeStyle = '#ff5a4f';
+    c.beginPath(); c.arc(0, -0.05, 0.28, Math.PI, 0); c.stroke();
+    c.beginPath(); c.moveTo(-0.28, -0.05); c.lineTo(-0.28, 0.2); c.moveTo(0.28, -0.05); c.lineTo(0.28, 0.2); c.stroke();
+    c.strokeStyle = '#e8ecff';
+    c.beginPath(); c.moveTo(-0.28, 0.2); c.lineTo(-0.28, 0.36); c.moveTo(0.28, 0.2); c.lineTo(0.28, 0.36); c.stroke();
+    c.restore();
+    timeArc(c, a, H.hexAlpha(col, 0.8));
+  }
+
+  // ---------------- 봄버 함정 지뢰 ----------------
+  //  우리 팀: 점선 원 + 가운데 지뢰(깜빡이는 불빛) · 작동 전에는 준비 고리
+  //  상대 팀: 아주 희미한 원과 작은 불빛만 (잘 보면 보임)
+  function areaMine(c, a, time, lv, foe) {
+    const col = lv >= 3 ? GOLD : '#ffa63d';
+    const ch = CHARACTERS[a.charId];
+    const armT = (a.st && a.st.arm) || (ch && ch.special.arm) || 0.8;
+    const armed = a.age >= armT;
+    const blink = 0.5 + 0.5 * Math.sin(time * (armed ? 8 : 3));
+    if (foe) {
+      c.globalAlpha *= 0.16 + 0.08 * blink;
+      c.strokeStyle = col;
+      c.lineWidth = 0.05;
+      c.setLineDash([0.12, 0.35]);
+      c.beginPath(); c.arc(a.x, a.y, a.r, 0, TAU); c.stroke();
+      c.setLineDash([]);
+      c.fillStyle = '#ff5a4f';
+      c.beginPath(); c.arc(a.x, a.y, 0.09, 0, TAU); c.fill();
+      return;
+    }
+    c.fillStyle = H.hexAlpha(col, 0.1);
+    c.beginPath(); c.arc(a.x, a.y, a.r, 0, TAU); c.fill();
+    c.strokeStyle = H.hexAlpha(col, 0.85);
+    c.lineWidth = 0.08;
+    c.setLineDash([0.35, 0.25]);
+    c.lineDashOffset = -time * 0.6;
+    c.beginPath(); c.arc(a.x, a.y, a.r, 0, TAU); c.stroke();
+    c.setLineDash([]);
+    // 지뢰 몸통
+    c.fillStyle = '#3b2346';
+    c.strokeStyle = '#1a1433';
+    c.lineWidth = 0.06;
+    c.beginPath(); c.ellipse(a.x, a.y + 0.05, 0.42, 0.28, 0, 0, TAU); c.fill(); c.stroke();
+    c.fillStyle = col;
+    c.beginPath(); c.ellipse(a.x, a.y - 0.03, 0.3, 0.17, 0, 0, TAU); c.fill(); c.stroke();
+    c.fillStyle = armed ? 'rgba(255, 90, 79,' + (0.5 + 0.5 * blink) + ')' : 'rgba(255, 255, 255, 0.6)';
+    c.beginPath(); c.arc(a.x, a.y - 0.08, 0.08, 0, TAU); c.fill();
+    if (!armed) { // 작동 준비 고리
+      c.strokeStyle = 'rgba(255, 255, 255, 0.9)';
+      c.lineWidth = 0.07;
+      c.beginPath(); c.arc(a.x, a.y, 0.6, -Math.PI / 2, -Math.PI / 2 + TAU * Math.min(1, a.age / armT)); c.stroke();
+    }
+    timeArc(c, a, H.hexAlpha(col, 0.7));
+  }
+
+  // ---------------- 레인저 레이더 스캔 ----------------
+  //  청록색 레이더 화면: 눈금 고리 + 십자선 + 빙글 도는 스캔 빛
+  function areaRadar(c, a, time, lv) {
+    const col = lv >= 3 ? GOLD : '#3fe0c5';
+    c.fillStyle = H.hexAlpha(col, 0.09);
+    c.beginPath(); c.arc(a.x, a.y, a.r, 0, TAU); c.fill();
+    c.strokeStyle = H.hexAlpha(col, 0.9);
+    c.lineWidth = 0.09;
+    c.stroke();
+    c.strokeStyle = H.hexAlpha(col, 0.35);
+    c.lineWidth = 0.04;
+    [1 / 3, 2 / 3].forEach((f) => { c.beginPath(); c.arc(a.x, a.y, a.r * f, 0, TAU); c.stroke(); });
+    c.beginPath();
+    c.moveTo(a.x - a.r, a.y); c.lineTo(a.x + a.r, a.y);
+    c.moveTo(a.x, a.y - a.r); c.lineTo(a.x, a.y + a.r);
+    c.stroke();
+    // 도는 스캔 빛 (부채꼴)
+    const ang = time * 2.4;
+    const steps = lite ? 3 : 6;
+    for (let i = 0; i < steps; i++) {
+      c.fillStyle = H.hexAlpha(col, 0.28 * (1 - i / steps));
+      c.beginPath();
+      c.moveTo(a.x, a.y);
+      c.arc(a.x, a.y, a.r, ang - (i + 1) * 0.12, ang - i * 0.12);
+      c.closePath();
+      c.fill();
+    }
+    c.strokeStyle = 'rgba(220, 255, 250, 0.9)';
+    c.lineWidth = 0.06;
+    c.beginPath(); c.moveTo(a.x, a.y); c.lineTo(a.x + Math.cos(ang) * a.r, a.y + Math.sin(ang) * a.r); c.stroke();
+    timeArc(c, a, H.hexAlpha(col, 0.8));
   }
 
   // 벌집 무늬 (반지름마다 한 번 만들어 재사용)

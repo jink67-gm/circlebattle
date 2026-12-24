@@ -64,6 +64,10 @@ const CharacterRenderer = (function () {
                 head: { light: '#e6e2ff', main: '#a69dff', dark: '#4c41b8' } },
     frost:    { main: '#6fd0ff', dark: '#2570bd', light: '#e6f8ff', trim: '#ffffff', metal: '#1d4a91', metalL: '#3f74c4', glow: '#dff7ff',
                 head: { light: '#f4fcff', main: '#ade8ff', dark: '#3f92d8' } },
+    // 새 캐릭터 3종 (PNG 그림이 주인공 — 아래 값은 그림을 못 불러왔을 때의 도형 캐릭터와 효과 색)
+    magnet:   { main: '#ff7a59', dark: '#c4442a', light: '#ffd5c7', trim: '#e8ecff', metal: '#2f2a5a', metalL: '#5d58a0', glow: '#ffcf9e', head: null },
+    bomber:   { main: '#ffa63d', dark: '#c46a10', light: '#ffe2b8', trim: '#ff5a4f', metal: '#3b2346', metalL: '#6e4a7e', glow: '#ffe07a', head: null },
+    ranger:   { main: '#3fe0c5', dark: '#16967f', light: '#ccfff4', trim: '#ffd84d', metal: '#24405a', metalL: '#4d7896', glow: '#c8fff4', head: null },
   };
 
   function init(helpers) { H = helpers; loadSprites(); }
@@ -135,6 +139,16 @@ const CharacterRenderer = (function () {
   }
   // 코어 모양들 (가운데 0,0)
   const SHAPE = {
+    magnet(g, s, col) {
+      g.lineCap = 'round';
+      for (let pass = 0; pass < 2; pass++) {
+        g.strokeStyle = pass ? col : OUT; g.lineWidth = pass ? s * 0.32 : s * 0.55;
+        g.beginPath(); g.arc(0, -s * 0.1, s * 0.6, Math.PI, 0);
+        g.moveTo(-s * 0.6, -s * 0.1); g.lineTo(-s * 0.6, s * 0.8); g.moveTo(s * 0.6, -s * 0.1); g.lineTo(s * 0.6, s * 0.8); g.stroke();
+      }
+    },
+    bomb(g, s, col) { ell(g, 0, s * 0.15, s * 0.8, s * 0.8); ink(g, col, 0.03); },
+    scope(g, s, col) { ell(g, 0, 0, s * 0.9, s * 0.9); ink(g, col, 0.03); ell(g, 0, 0, s * 0.3, s * 0.3); ink(g, OUT, 0.01); },
     diamond(g, s, col) {
       g.beginPath(); g.moveTo(0, -s * 1.25); g.lineTo(s * 0.85, 0); g.lineTo(0, s * 1.25); g.lineTo(-s * 0.85, 0); g.closePath();
       ink(g, col, 0.035);
@@ -788,7 +802,31 @@ const CharacterRenderer = (function () {
         c.stroke();
       }
     },
+    magnet(c, P, k) { // 자기장 고리가 퍼지고 작은 번개
+      c.strokeStyle = H.hexAlpha(P.main, k); c.lineWidth = 0.07;
+      for (let i = 0; i < 2; i++) { c.beginPath(); c.ellipse(0, -0.3, 0.5 + (1 - k) * (0.4 + i * 0.3), 0.7 + (1 - k) * (0.4 + i * 0.3), 0, 0, TAU); c.stroke(); }
+      c.strokeStyle = H.hexAlpha('#ffffff', k); c.lineWidth = 0.04;
+      c.beginPath(); c.moveTo(0.5, -1.1); c.lineTo(0.62, -0.95); c.lineTo(0.55, -0.9); c.lineTo(0.7, -0.75); c.stroke();
+    },
+    bomber(c, P, k) { // 연기 뭉치 + 불꽃 알갱이
+      c.fillStyle = 'rgba(220, 210, 230,' + 0.45 * k + ')';
+      [[-0.5, 0.3], [0.5, 0.25], [0, 0.4]].forEach(([x, y], i) => { c.beginPath(); c.arc(x * (1 + (1 - k) * 0.4), y, 0.14 + (1 - k) * 0.18 + i * 0.02, 0, TAU); c.fill(); });
+      c.fillStyle = H.hexAlpha(P.glow, k);
+      for (let i = 0; i < 5; i++) { const a = -Math.PI / 2 + (i - 2) * 0.5, d = 0.6 + (1 - k) * 0.5; c.beginPath(); c.arc(Math.cos(a) * d, -0.5 + Math.sin(a) * d, 0.05, 0, TAU); c.fill(); }
+    },
+    ranger(c, P, k) { // 조준선 고리가 좁혀 듦
+      c.strokeStyle = H.hexAlpha(P.main, k); c.lineWidth = 0.05;
+      const R = 0.35 + (1 - k) * 0.6;
+      c.beginPath(); c.arc(0, -0.4, R, 0, TAU); c.stroke();
+      c.beginPath(); c.moveTo(-R - 0.15, -0.4); c.lineTo(-R + 0.12, -0.4); c.moveTo(R - 0.12, -0.4); c.lineTo(R + 0.15, -0.4);
+      c.moveTo(0, -0.4 - R - 0.15); c.lineTo(0, -0.4 - R + 0.12); c.moveTo(0, -0.4 + R - 0.12); c.lineTo(0, -0.4 + R + 0.15); c.stroke();
+    },
   };
+  // 도형 캐릭터(그림을 못 불러왔을 때)의 무기·장식: 새 캐릭터는 비슷한 캐릭터 것을 빌려 씀
+  [['magnet', 'medic'], ['bomber', 'blaster'], ['ranger', 'speeder']].forEach(([id, from]) => {
+    if (!WEAPON[id]) WEAPON[id] = WEAPON[from];
+    if (!ACC[id]) ACC[id] = ACC[from];
+  });
 
   // =========================================================
   //  몸 그림 한 장 (캐시) — 화면 배율·캐릭터·LEVEL 단계·팀마다 한 번만 그림
@@ -817,6 +855,9 @@ const CharacterRenderer = (function () {
       speeder:  { foot: [165, 365], muzzle: [352, 278], dir: 0.08,  head: [182, 172, 108] },
       engineer: { foot: [170, 375], muzzle: [345, 252], dir: -0.4,  head: [186, 170, 112] },
       frost:    { foot: [150, 382], muzzle: [418, 215], dir: -0.45, head: [142, 178, 106] },
+      magnet:   { foot: [158, 374], muzzle: [340, 290], dir: 0,     head: [149, 184, 102] },
+      bomber:   { foot: [158, 374], muzzle: [279, 279], dir: -0.2,  head: [153, 191, 100] },
+      ranger:   { foot: [156, 374], muzzle: [385, 281], dir: -0.06, head: [147, 188, 97] },
     },
   };
   const spriteImgs = {}; // charId → { img, state: 'loading' | 'ok' | 'fail', geo }
@@ -1252,7 +1293,7 @@ const CharacterRenderer = (function () {
 
     const pose = { time, ph, tier, kFire, recoil, kHit, kCast, kMax, aimL, moving, walkPh, speedK, f0, icon: !!opt.icon, q };
     const muzzle = S ? drawSprite(c, p, charId, P, S, spr, pose) : drawLegacyCharacter(c, p, charId, P, spr, pose);
-    if (kCast > 0) CAST[charId](c, P, kCast);
+    if (kCast > 0) (CAST[charId] || CAST.blaster)(c, P, kCast);
     c.restore();
 
     // 무기 끝 자리 (화면 좌표) — 탄이 무기에서 나와 원래 길로 이어지는 것처럼 보이게 (render.js)

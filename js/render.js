@@ -794,7 +794,7 @@ const Renderer = (function () {
       c.strokeStyle = 'rgba(79, 240, 192, 0.9)';
       c.lineWidth = 0.1;
       c.beginPath(); c.ellipse(p.x, fy, CM.RING_RX + 0.22, CM.RING_RY + 0.14, 0, 0, Math.PI * 2); c.stroke();
-      text(c, '문제 푸는 중', p.x, p.y - 2.45, 0.4, '#4ff0c0');
+      text(c, typeof Game !== 'undefined' && Game.state.settings.mode === 'mission' ? '미션 중' : '문제 푸는 중', p.x, p.y - 2.45, 0.4, '#4ff0c0');
     }
 
     drawHpBar(c, p, team);
@@ -1036,7 +1036,7 @@ const Renderer = (function () {
 
   function drawAreaLabel(c, a) {
     // STEP 10: 놓은 직후 1.5초 동안 "반지름 3m" 라벨 (수정 STEP 3: 초등 표현, 넓이는 문제의 답이라 빼기)
-    if (a.age < 1.5 && a.kind !== 'blast') {
+    if (a.age < 1.5 && a.kind !== 'blast' && !(a.kind === 'mine' && a.foe)) {
       c.save();
       c.globalAlpha = a.age < 1.1 ? 1 : 1 - (a.age - 1.1) / 0.4;
       text(c, 'LV' + (a.level || 1) + ' · 반지름 ' + a.r + 'm', a.x, a.y + a.r + 0.55, 0.45, a.level >= 3 ? '#ffd84d' : '#ffffff');
@@ -1092,8 +1092,17 @@ const Renderer = (function () {
       c.fill();
       c.restore();
     } else {
+      // 매그넷 블랙홀: 앞쪽에 생길 원 (내 자리에서 이어지는 점선)
+      const cx = pv.cx !== undefined ? pv.cx : pv.x, cy = pv.cy !== undefined ? pv.cy : pv.y;
+      if (pv.cx !== undefined) {
+        c.setLineDash([0.3, 0.3]);
+        c.strokeStyle = hexAlpha(col, 0.7);
+        c.lineWidth = 0.07;
+        c.beginPath(); c.moveTo(pv.x, pv.y); c.lineTo(cx, cy); c.stroke();
+        c.setLineDash([]);
+      }
       c.fillStyle = hexAlpha(col, 0.13 + pulse * 0.06);
-      c.beginPath(); c.arc(pv.x, pv.y, pv.r, 0, Math.PI * 2); c.fill();
+      c.beginPath(); c.arc(cx, cy, pv.r, 0, Math.PI * 2); c.fill();
       c.setLineDash([0.5, 0.3]);
       c.lineDashOffset = -time * 2;
       c.strokeStyle = col;
@@ -1103,7 +1112,7 @@ const Renderer = (function () {
       c.restore();
     }
     const msg = pv.cancel ? '손을 떼면 취소' : !pv.ready ? pv.name + ' · 아직 충전 중' : pv.name + ' · 떼면 발사!';
-    const ty = pv.range > 0 ? pv.y + 1.7 : pv.y + Math.max(1.7, pv.r + 0.6);
+    const ty = pv.range > 0 || pv.cx !== undefined ? pv.y + 1.7 : pv.y + Math.max(1.7, pv.r + 0.6);
     text(c, msg, pv.x, ty, 0.5, pv.cancel || !pv.ready ? '#c8cde6' : '#ffd84d');
   }
 
@@ -1284,7 +1293,12 @@ const Renderer = (function () {
     drawZonesLive(ctx, time, world && world.zones, world && world.scoreInterval, world && world.players);
     ArenaArt.drawLive(ctx, time, vr, onScreen); // 새 STEP 3: 에너지가 흐르는 점·발전장치·방벽 반짝임
     drawTerminalsLive(ctx, time, world && world.nearTerminal, vr, world && world.localPlayer);
-    if (world && world.areas) world.areas.forEach((a) => { if (onScreen(vr, a.x, a.y, a.r + 1)) drawArea(ctx, a, time); });
+    // 봄버 지뢰: 상대 팀 화면에서는 희미하게 (a.foe)
+    const myTeam = world && world.viewMode === 'play' && world.localPlayer ? world.localPlayer.team : null;
+    if (world && world.areas) world.areas.forEach((a) => {
+      a.foe = !!myTeam && a.team !== myTeam;
+      if (onScreen(vr, a.x, a.y, a.r + 1)) drawArea(ctx, a, time);
+    });
     if (world && world.ults) Ultimate.drawUnder(ctx, world, time, hidden); // 궁극기: 보호 영역·냉기 영역·회복 파동
     if (world && world.specialPreview) drawSpecialPreview(ctx, world.specialPreview, time);
     if (world && world.ultPreview) drawUltPreview(ctx, world.ultPreview, time);

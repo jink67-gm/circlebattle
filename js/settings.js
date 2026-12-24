@@ -284,21 +284,24 @@ const Settings = (function () {
     const s = Game.state;
     const touch = document.body.classList.contains('touch-mode');
     const specials = s.settings.specialsEnabled;
+    const mm = s.settings.mode === 'mission'; // 미션 모드 (문제 없이)
     const tabletRows = [
       ['이동', '왼쪽 조이스틱 (화면 왼쪽 아래를 누르고 끌기)'],
       ['공격', '오른쪽 조이스틱을 끌어 조준 → 떼면 발사<br>톡 누르면 가까운 상대에게 자동 조준<br>가운데로 되돌려 떼면 취소'],
       specials && ['특수기', '[특수기] 버튼을 누른 채 끌어서 원을 놓을 곳 정하기 → 떼면 사용'],
       specials && ['궁극기', 'LEVEL 2 부터 [궁극기] 버튼 · 게이지 100%면 빛남 → 톡 누르면 바로 사용, 누른 채 끌면 방향 조준 (가운데로 되돌려 떼면 취소)'],
-      ['점령 문제', '점령지역에서 3초 버티면 [점령 문제 풀기] 버튼'],
-      ['수학 미션', '우리 팀 에너지 터미널 가까이 가면 [수학 미션] 버튼 · 정답이면 스킬 LEVEL UP'],
+      mm ? ['점령', '점령지역에서 3초 버티면 바로 점령 활성화'] : ['점령 문제', '점령지역에서 3초 버티면 [점령 문제 풀기] 버튼'],
+      mm ? ['에너지 미션', '우리 팀 에너지 터미널 가까이 가면 [에너지 미션] 버튼 · 미니게임 성공이면 스킬 LEVEL UP']
+        : ['수학 미션', '우리 팀 에너지 터미널 가까이 가면 [수학 미션] 버튼 · 정답이면 스킬 LEVEL UP'],
     ].filter(Boolean);
     const pcRows = [
       ['이동', '<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 또는 방향키'],
       ['공격', '마우스로 조준 → 왼쪽 클릭 (또는 <kbd>Space</kbd>)'],
       specials && ['특수기', '<kbd>E</kbd> 또는 오른쪽 버튼을 누르고 있다가 떼기 · <kbd>Esc</kbd> 취소'],
       specials && ['궁극기', '<kbd>Q</kbd> 누르고 있으면 범위 미리보기 · 마우스로 방향 → 떼면 사용 (<kbd>Esc</kbd> 취소)'],
-      ['점령 문제', '점령지역에서 3초 버틴 뒤 <kbd>F</kbd>'],
-      ['수학 미션', '터미널 가까이에서 <kbd>F</kbd> · 정답이면 스킬 LEVEL UP'],
+      mm ? ['점령', '점령지역에서 3초 버티면 바로 점령 활성화'] : ['점령 문제', '점령지역에서 3초 버틴 뒤 <kbd>F</kbd>'],
+      mm ? ['에너지 미션', '터미널 가까이에서 <kbd>F</kbd> · 미니게임(마우스·숫자키·<kbd>Space</kbd>) 성공이면 스킬 LEVEL UP']
+        : ['수학 미션', '터미널 가까이에서 <kbd>F</kbd> · 정답이면 스킬 LEVEL UP'],
       ['그 밖에', '<kbd>M</kbd> 소리 끄기 · <kbd>Esc</kbd> 환경설정'],
     ].filter(Boolean);
     const table = (rows) => rows.map(([k, v]) => '<div class="hr"><b>' + k + '</b><span>' + v + '</span></div>').join('');
@@ -322,30 +325,31 @@ const Settings = (function () {
     const zones = s.zones.map((z) => z.id + '존 반지름 ' + z.r + 'm · +' + z.points + '점').join('<br>');
     const E = CONFIG.ENERGY;
     const C = CONFIG.CAPTURE;
-    const rules = '<div class="help-box wide"><h3>규칙 한눈에</h3>' +
-      // 수정 STEP 2: 점령 순서
-      '<div class="hr"><b>점령</b><span>존에서 <em>' + C.PREP_SEC + '초 버티기</em> → <em>점령 문제</em> 정답 → 우리 팀 <em>점령 활성화</em>' +
+    const rules = '<div class="help-box wide"><h3>규칙 한눈에' + (mm ? ' <small>미션 모드 (문제 없이)</small>' : '') + '</h3>' +
+      (mm ? '<div class="hr"><b>미션 모드</b><span>수학 문제가 없어요. 점령지역은 <em>' + C.PREP_SEC + '초 버티면 바로 활성화</em> → 팀원이 존에 머물면 게이지가 차서 점령 · 점령한 존은 ' +
+        s.scoreInterval + '초마다 점수<br>에너지 터미널에서는 <em>간단한 미니게임</em>(숫자 순서·구슬 잡기·타이밍·연타 충전) — 성공하면 수학 문제 정답과 같은 보상<br>' + zones + '</span></div>' : '') +
+      (mm ? '' : '<div class="hr"><b>점령</b><span>존에서 <em>' + C.PREP_SEC + '초 버티기</em> → <em>점령 문제</em> 정답 → 우리 팀 <em>점령 활성화</em>' +
         ' → 팀원이 존에 머물면 게이지(원의 넓이만큼)가 차서 점령. 점령한 존은 ' + s.scoreInterval + '초마다 점수 (상대가 존 안에 있으면 점수 멈춤)<br>' +
         '점령 문제는 ' + C.QUESTION_SEC + '초 안에 · 푸는 동안만 무적(움직이기·공격·특수기 불가) · 세 번 틀리면 ' +
         C.RETRY_SEC + '초 뒤 다시<br>' + zones + '</span></div>' +
       // PNG 캐릭터 적용: 오답 뒤 5초 기다리기
       '<div class="hr"><b>틀렸을 때</b><span>답이 틀리면 <em>' + CONFIG.MISSION.RETRY_WAIT_SEC + '초 뒤</em> 다시 도전 · ' +
-        '점령 문제는 그 ' + CONFIG.MISSION.RETRY_WAIT_SEC + '초 동안 <em>무적이 풀려요</em> (터미널 문제는 원래 무적 없음)</span></div>' +
+        '점령 문제는 그 ' + CONFIG.MISSION.RETRY_WAIT_SEC + '초 동안 <em>무적이 풀려요</em> (터미널 문제는 원래 무적 없음)</span></div>') +
       // PNG 캐릭터 적용: 캐릭터마다 탄약 수·한 발 피해가 다름
       (me ? '<div class="hr"><b>내 기본 공격</b><span>' + CHARACTERS[me.charId].attack.name + ' · 탄약 <em>' + ammoMaxOf(me.charId) + '발</em> · 한 발 ' +
         CHARACTERS[me.charId].attack.damage + ' · 한 발 충전 ' + CHARACTERS[me.charId].attack.reloadSec + '초</span></div>' : '') +
       '<div class="hr"><b>에너지 ⚡</b><span>명중 +' + E.ON_HIT + ' · 존 안 1초에 +' + E.PER_SEC_IN_ZONE + ' · 재등장 +' + E.ON_RESPAWN +
-        ' · 수학 미션 정답 +' + E.MISSION_CORRECT + ' (최대 ' + E.MAX + ')</span></div>' +
+        (mm ? ' · 에너지 미션 성공 +' : ' · 수학 미션 정답 +') + E.MISSION_CORRECT + ' (최대 ' + E.MAX + ')</span></div>' +
       // 수정 STEP 4: 스킬 성장
-      (specials ? '<div class="hr"><b>스킬 성장</b><span>처음에는 <em>잠금</em> → 에너지 터미널 문제를 맞힐 때마다 ' +
-        '<em>LEVEL 1</em>(고유 스킬 해금) → <em>LEVEL 2</em>(궁극기 해금) → <em>LEVEL 3 MAX</em>(스킬·궁극기 강화). 터미널 문제를 푸는 동안은 무적이 아니에요!' +
+      (specials ? '<div class="hr"><b>스킬 성장</b><span>처음에는 <em>잠금</em> → 에너지 터미널 ' + (mm ? '미션을 성공할' : '문제를 맞힐') + ' 때마다 ' +
+        '<em>LEVEL 1</em>(고유 스킬 해금) → <em>LEVEL 2</em>(궁극기 해금) → <em>LEVEL 3 MAX</em>(스킬·궁극기 강화). 터미널 ' + (mm ? '미션' : '문제를 푸는') + ' 동안은 무적이 아니에요!' +
         (me ? '<br>' + [1, 2, 3].map((lv) => 'LEVEL ' + lv + ': ' + Skills.describe(me.charId, lv)).join('<br>') +
           '<br>한 번 쓰는 데 ' + Skills.costOf(me) + '⚡' : '') + '</span></div>' : '') +
       // 수정 STEP 5: MAX 뒤에는 TEAM BOOST
-      '<div class="hr"><b>TEAM BOOST</b><span>' + (specials ? '스킬 LEVEL 3 MAX 뒤에' : '') + ' 터미널 문제를 맞히면 우리 팀 전체에 도움 하나: ' +
+      '<div class="hr"><b>TEAM BOOST</b><span>' + (specials ? '스킬 LEVEL 3 MAX 뒤에' : '') + (mm ? ' 터미널 미션을 성공하면' : ' 터미널 문제를 맞히면') + ' 우리 팀 전체에 도움 하나: ' +
         CONFIG.TEAM_BOOST.TYPES.filter((b) => b.id !== 'charge' || specials).map((b) => b.label + '(' + b.desc.replace('팀 전체 ', '') + ')').join(' · ') +
         '<br>TEAM BOOST 뒤 ' + CONFIG.TEAM_BOOST.COOLDOWN_SEC + '초 쉬기 · 같은 종류는 팀에서 ' + CONFIG.TEAM_BOOST.SAME_TYPE_SEC + '초 안에 다시 못 씀</span></div>' +
-      '<div class="hr"><b>원주율</b><span>이번 경기는 <em>' + CONFIG.PI + '</em> — 모든 문제를 이 원주율로 계산해요</span></div>' +
+      (mm ? '' : '<div class="hr"><b>원주율</b><span>이번 경기는 <em>' + CONFIG.PI + '</em> — 모든 문제를 이 원주율로 계산해요</span></div>') +
       // 새 STEP 2: 경기장 · 부쉬 · 미니맵
       '<div class="hr"><b>경기장</b><span>화면은 내 캐릭터를 따라가요. 오른쪽 위 <em>미니맵</em>에서 존 주인과 우리 팀 위치를 봐요<br>' +
         'A존 위쪽 · <em>B존 가운데(+2점)</em> · C존 아래쪽. 에너지 터미널: 뒤쪽 모서리(안전) · 가운데 <em>공용</em>(두 팀 모두, 위험)</span></div>' +
@@ -369,6 +373,9 @@ const Settings = (function () {
       speeder: '명중 · 점령 게이지 채우기 · 상대를 함께 쓰러뜨리기',
       engineer: '터렛이 준 피해 · 터렛 원 안에 들어온 상대',
       frost: '상대를 실제로 느리게 만든 시간',
+      magnet: '상대를 실제로 끌어당긴 거리 · 준 피해',
+      bomber: '기본 공격·지뢰로 준 실제 피해',
+      ranger: '준 실제 피해 · 레이더로 찾아낸 상대',
     }[charId] || '';
   }
 

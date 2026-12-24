@@ -37,6 +37,7 @@ const Results = (function () {
         shots: s.shots | 0, hits: s.hits | 0, knockouts: s.knockouts | 0, specials: s.specials | 0,
         support: s.support | 0, healed: Math.round(s.healed || 0), capture: r1(s.capture), zoneTime: Math.round(s.zoneTime || 0),
         boosts: s.boosts | 0, // 수정 STEP 5: TEAM BOOST 횟수
+        tasks: s.tasks | 0, taskOk: s.taskOk | 0, // 미션 모드: 터미널 미니게임 횟수·성공
       },
       ms: (p.missionLog || []).map((m) => ({
         id: m.id, type: m.type | 0, category: m.category || '', difficulty: m.difficulty | 0,
@@ -129,6 +130,10 @@ const Results = (function () {
    * 결과 배너 안에 내 기록 (rec 가 없으면 "받는 중")
    * @param rec  recordOf() 모양, null 이면 기다리는 중
    */
+  // 미션 모드(문제 없이) 경기: 수학 기록 대신 미션·전투 기록 (game.js 가 경기마다 알려 줌)
+  let missionMode = false;
+  function setMode(m) { missionMode = m === 'mission'; }
+
   function showMine(rec, waiting) {
     const box = document.getElementById('result-record');
     if (!box) return;
@@ -136,6 +141,7 @@ const Results = (function () {
       box.innerHTML = waiting ? '<div class="rr-wait">내 기록을 정리하는 중…</div>' : '';
       return;
     }
+    if (missionMode) { showMineMission(box, rec); return; }
     const sum = summarize(rec.ms || []);
     const st = rec.st || {};
     const tile = (icon, label, value, sub) => '<div class="rr-tile"><span class="rr-icon">' + icon + '</span>' +
@@ -159,6 +165,23 @@ const Results = (function () {
     box.innerHTML = html;
   }
 
+  function showMineMission(box, rec) {
+    const st = rec.st || {};
+    const tile = (icon, label, value, sub) => '<div class="rr-tile"><span class="rr-icon">' + icon + '</span>' +
+      '<span class="rr-label">' + label + '</span><b>' + value + '</b>' + (sub ? '<small>' + sub + '</small>' : '') + '</div>';
+    let html = '<div class="rr-head">내 기록 · 미션 모드</div><div class="rr-grid' + (rec.partial ? ' partial' : '') + '">' +
+      tile('🎮', '미션 성공', (st.taskOk | 0) + '번', st.tasks ? (st.tasks | 0) + '번 도전' : '');
+    if (!rec.partial) {
+      html += tile('⭕', '점령 기여', r1(st.capture) + '㎡', '') +
+        tile('🎯', '공격 성공', (st.hits | 0) + '번', '') +
+        tile('🤝', '지원', (st.support | 0) + '번', st.boosts ? 'TEAM BOOST ' + st.boosts + '번' : '') +
+        tile('✨', '스킬', 'LEVEL ' + (rec.level | 0) + ((rec.level | 0) >= SKILL_LEVEL_MAX ? ' MAX' : ''), (st.specials | 0) + '번 사용');
+    }
+    html += '</div><div class="rr-msg">' + (st.taskOk ? '터미널 미션으로 스킬을 키웠어요! 다음엔 점령지역도 함께 지켜 봐요.'
+      : '다음 경기에서는 에너지 터미널 미션으로 스킬을 키워 봐요!') + '</div>';
+    box.innerHTML = html;
+  }
+
   // 순위 대신, 나에게 맞는 한마디
   function message(sum) {
     if (!sum.total) return '다음 경기에서는 점령지역에서 3초 버티고 점령 문제에 도전해 봐요!';
@@ -173,6 +196,13 @@ const Results = (function () {
     const box = document.getElementById('result-record');
     if (!box) return;
     const people = records.filter((r) => r.kind !== 'bot');
+    if (missionMode) {
+      const sum = (t) => people.filter((r) => r.team === t).reduce((n, r) => n + ((r.st && r.st.taskOk) | 0), 0);
+      const line = (t) => '<div class="rr-team ' + t.toLowerCase() + '"><span>' + CONFIG.TEAMS[t].name + '</span> 미션 성공 <b>' + sum(t) + '번</b></div>';
+      box.innerHTML = '<div class="rr-head">우리 반 · 미션 모드</div><div class="rr-class">' + line('SOLAR') + line('LUNAR') + '</div>' +
+        '<div class="rr-cats">미션 모드는 수학 문제가 없어서 학습 결과에 기록하지 않아요</div>';
+      return;
+    }
     const team = (t) => summarize([].concat(...people.filter((r) => r.team === t).map((r) => r.ms || [])));
     const all = summarize([].concat(...people.map((r) => r.ms || [])));
     const line = (t) => {
@@ -400,5 +430,5 @@ const Results = (function () {
     download('서클배틀_문제별기록_' + scopeName() + '_' + stamp() + '.csv', rows);
   }
 
-  return { init, recordOf, summarize, saveMatch, showMine, showClass, open, close, isOpen, load };
+  return { init, setMode, recordOf, summarize, saveMatch, showMine, showClass, open, close, isOpen, load };
 })();

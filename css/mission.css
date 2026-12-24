@@ -405,3 +405,100 @@ body.touch-mode #btn-mission .bm-sub .pc-only { display: none; }
 #mission-panel.retry-wait .mc,
 #mission-panel.retry-wait #mission-ok { opacity: 0.4; pointer-events: none; }
 #mission-panel.retry-wait #mission-answer { opacity: 0.5; }
+
+/* =========================================================
+   미션 모드: 미니게임 창 (task.js) — 수학 미션 창과 같은 자리·모양
+   ========================================================= */
+#task-panel {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  width: 380px; padding: 14px 18px 14px; border-radius: 20px;
+  background: rgba(13, 17, 48, 0.95); border: 3px solid var(--mint);
+  box-shadow: 0 0 30px rgba(79, 240, 192, 0.45);
+  display: flex; flex-direction: column;
+  animation: mp-in 0.2s ease-out;
+  user-select: none; -webkit-user-select: none; touch-action: manipulation;
+}
+#task-panel[hidden] { display: none; }
+#task-panel.dock-right, #task-panel.dock-left { transform: translateY(-50%); animation: mp-in-side 0.2s ease-out; }
+#task-panel.dock-right { left: auto; right: 16px; }
+#task-panel.dock-left { left: 16px; }
+#task-panel.shake { animation: mp-shake 0.3s; }
+#task-panel.dock-right.shake, #task-panel.dock-left.shake { animation: mp-shake-side 0.3s; }
+#task-panel.solved { border-color: #ffd84d; box-shadow: 0 0 36px rgba(255, 216, 77, 0.8); }
+#task-panel.failed { border-color: #9ee8ff; }
+#task-panel.hurt { border-color: #ff5d6c !important; box-shadow: 0 0 34px rgba(255, 93, 108, 0.9) !important; }
+#task-panel button { touch-action: manipulation; }
+#task-goal { margin-top: 5px; padding: 3px 8px; border-radius: 8px; font-size: 13px; text-align: center;
+  background: rgba(79, 240, 192, 0.12); color: #bff8e6; }
+#task-goal[hidden] { display: none; }
+#task-timer { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+#task-timer .mt-track { flex: 1; height: 8px; border-radius: 4px; background: rgba(243, 245, 255, 0.15); overflow: hidden; }
+#task-timer i { display: block; height: 100%; background: #ffd84d; transform-origin: left center; }
+#task-timer span { font-size: 14px; min-width: 34px; text-align: right; color: #ffd84d; }
+#task-help { margin-top: 8px; text-align: center; font-size: 15px; color: rgba(243, 245, 255, 0.85); }
+#task-help b { color: #ffd84d; font-weight: normal; font-size: 18px; display: block; }
+#task-stage { margin-top: 8px; min-height: 190px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; }
+#task-feedback { min-height: 26px; margin-top: 4px; text-align: center; font-size: 18px; }
+#task-feedback.ok { color: #ffd84d; font-size: 24px; }
+#task-feedback.no { color: #9ee8ff; }
+#task-panel .mp-actions { grid-template-columns: 1fr; }
+#task-close { height: 44px; border-radius: 14px; font-size: 18px; color: var(--text);
+  background: rgba(243, 245, 255, 0.12); border: 2px solid rgba(243, 245, 255, 0.35); }
+
+/* 1) 숫자 순서대로 */
+.to-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; width: 100%; }
+.to-btn { height: 60px; border-radius: 16px; font-size: 28px; color: #fff;
+  background: rgba(124, 108, 255, 0.3); border: 2px solid rgba(124, 108, 255, 0.75);
+  transform: rotate(var(--tilt, 0deg)); transition: transform 0.12s, background 0.12s; }
+.to-btn:active { transform: scale(0.94) rotate(var(--tilt, 0deg)); }
+.to-btn.ok { background: rgba(79, 240, 192, 0.25); border-color: var(--mint); color: rgba(255, 255, 255, 0.45); transform: scale(0.9); }
+
+/* 2) 에너지 구슬 잡기 */
+.tc-field { position: relative; width: 100%; height: 190px; border-radius: 14px;
+  background: radial-gradient(circle at 50% 50%, rgba(124, 108, 255, 0.18), rgba(13, 17, 48, 0.4));
+  border: 2px dashed rgba(124, 108, 255, 0.45); overflow: hidden; }
+.tc-orb { position: absolute; width: 58px; height: 58px; margin: -29px 0 0 -29px; border-radius: 50%;
+  font-size: 26px; color: #1a1433; border: 3px solid #fff6c0;
+  background: radial-gradient(circle at 35% 30%, #fffbe0, #ffd84d 55%, #ff9a3d);
+  box-shadow: 0 0 18px rgba(255, 216, 77, 0.9); }
+.tc-orb.pop { animation: tc-pop 0.22s ease-out; }
+@keyframes tc-pop { from { scale: 0.3; } to { scale: 1; } }
+
+/* 3) 타이밍 */
+.tt-dots { display: flex; gap: 10px; }
+.tt-dots i { width: 18px; height: 18px; border-radius: 50%; border: 2px solid rgba(243, 245, 255, 0.5); }
+.tt-dots i.on { background: #ffd84d; border-color: #ffd84d; box-shadow: 0 0 10px rgba(255, 216, 77, 0.9); }
+.tt-bar { position: relative; width: 100%; height: 44px; border-radius: 12px; background: rgba(243, 245, 255, 0.1);
+  border: 2px solid rgba(243, 245, 255, 0.35); overflow: hidden; }
+.tt-zone { position: absolute; top: 0; bottom: 0; background: rgba(79, 240, 192, 0.55); border-left: 2px solid #4ff0c0; border-right: 2px solid #4ff0c0; }
+.tt-needle { position: absolute; top: -2px; bottom: -2px; width: 6px; margin-left: -3px; border-radius: 3px; background: #fff; box-shadow: 0 0 8px #fff; }
+.tt-needle.hit { background: #ffd84d; box-shadow: 0 0 14px #ffd84d; }
+.tt-stop { width: 70%; height: 62px; border-radius: 18px; font-size: 26px; color: #1a1433;
+  background: #ffd84d; border: 3px solid #fff2b0; box-shadow: 0 4px 0 #c79a1f; }
+.tt-stop:active { transform: translateY(3px); box-shadow: 0 1px 0 #c79a1f; }
+
+/* 4) 연타 충전 */
+.tg-bar { width: 100%; height: 26px; border-radius: 13px; background: rgba(243, 245, 255, 0.1);
+  border: 2px solid rgba(243, 245, 255, 0.35); overflow: hidden; }
+.tg-bar i { display: block; height: 100%; background: linear-gradient(90deg, #4ff0c0, #ffd84d); transform-origin: left center; transform: scaleX(0); }
+.tg-btn { width: 130px; height: 130px; border-radius: 50%; font-size: 46px; line-height: 1; color: #1a1433;
+  background: radial-gradient(circle at 35% 30%, #fffbe0, #ffd84d 60%, #ff9a3d); border: 4px solid #fff2b0;
+  box-shadow: 0 0 22px rgba(255, 216, 77, 0.7); display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.tg-btn small { font-size: 13px; margin-top: 4px; }
+.tg-btn.bump { animation: tg-bump 0.12s; }
+@keyframes tg-bump { 50% { transform: scale(0.92); } }
+
+@media (max-height: 560px) {
+  #task-panel { width: 360px; padding: 8px 12px 10px; }
+  #task-panel.dock-right { right: 8px; }
+  #task-panel.dock-left { left: 8px; }
+  #task-goal { font-size: 11px; margin-top: 3px; padding: 1px 6px; }
+  #task-help { margin-top: 4px; font-size: 13px; }
+  #task-help b { font-size: 15px; }
+  #task-stage { min-height: 150px; margin-top: 4px; gap: 6px; }
+  .to-btn { height: 48px; font-size: 24px; }
+  .tc-field { height: 150px; }
+  .tg-btn { width: 100px; height: 100px; font-size: 36px; }
+  .tt-stop { height: 50px; }
+  #task-close { height: 36px; }
+}

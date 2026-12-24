@@ -87,6 +87,8 @@
       <button id="btn-leave" class="btn-ghost">← 나가기</button>
       <span id="lobby-code" class="lobby-code">방 1234</span>
       <span id="lobby-count" class="lobby-count">참가 1명</span>
+      <!-- 게임 모드 표시 (혼자 연습에서는 눌러서 바꿀 수 있음) -->
+      <button id="btn-mode" class="btn-ghost btn-mode" hidden>🧮 수학 모드</button>
       <button id="btn-sound-lobby" class="btn-ghost btn-sound-lobby" aria-label="소리 설정">🔊</button>
     </div>
     <!-- 교사용 도구 (STEP 15) -->
@@ -334,6 +336,20 @@
       </div>
     </div>
 
+    <!-- 미션 모드: 수학 문제 대신 간단한 미니게임 (task.js) -->
+    <div id="task-panel" hidden>
+      <div class="mp-head">
+        <span class="mp-title" id="task-title">ENERGY MISSION</span>
+        <span class="mp-count" id="task-count">미션 1 / 5</span>
+      </div>
+      <div id="task-goal" hidden></div>
+      <div id="task-timer"><div class="mt-track"><i id="task-timer-fill"></i></div><span id="task-timer-text">10초</span></div>
+      <div id="task-help"></div>
+      <div id="task-stage"></div>
+      <div id="task-feedback"></div>
+      <div class="mp-actions"><button id="task-close">닫기</button></div>
+    </div>
+
     <!-- 에너지 충전 중 (내 캐릭터 체력이 0일 때) -->
     <div id="respawn-overlay" hidden>
       <div class="respawn-title">에너지 충전 중</div>
@@ -449,6 +465,7 @@
   <script src="js/nav.js"></script>
   <script src="js/questions.js"></script>
   <script src="js/mission.js"></script>
+  <script src="js/task.js"></script>
   <script src="js/room.js"></script>
   <script src="js/network.js"></script>
   <script src="js/sync.js"></script>
