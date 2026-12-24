@@ -315,7 +315,7 @@ const Skills = (function () {
           const amount = a.burst;
           a.burst = 0;
           players.forEach((p) => {
-            if (!p.alive || p.team !== a.team || !inside(a, p)) return;
+            if (!p.alive || p.pseudo || p.team !== a.team || !inside(a, p)) return;
             events.push({ type: 'heal', targetId: p.id, ownerId: a.ownerId, amount, areaId: a.id, burst: true });
           });
         }
@@ -332,7 +332,7 @@ const Skills = (function () {
         while (a.tick >= 1) {
           a.tick -= 1;
           players.forEach((p) => {
-            if (!p.alive || p.team !== a.team || !inside(a, p)) return;
+            if (!p.alive || p.pseudo || p.team !== a.team || !inside(a, p)) return; // 타워·미니언은 회복 안 됨
             events.push({ type: 'heal', targetId: p.id, ownerId: a.ownerId, amount: sp.healPerSec,
               areaId: a.id });
           });

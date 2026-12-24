@@ -116,7 +116,7 @@ const Player = (function () {
 
   // 회복: 실제로 회복된 양을 돌려줌 (최대 체력을 넘지 않음)
   function heal(p, amount) {
-    if (!p.alive) return 0;
+    if (!p.alive || p.pseudo) return 0; // 기지 파괴 모드: 타워·억제기·코어·미니언은 회복되지 않음
     const before = p.hp;
     p.hp = Math.min(p.maxHp, p.hp + amount);
     return p.hp - before;
