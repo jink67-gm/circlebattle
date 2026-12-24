@@ -656,6 +656,7 @@ const Game = (function () {
       const body = { id: p.id, team: p.team, charId: p.charId, radius: p.radius,
         x: near ? c.x : p.x, y: near ? c.y : p.y };
       p.facing = c.a;
+      p.calmT = 0; // 기지 파괴: 쏘면 자연 회복 멈춤
       p.stats.shots++;
       const ov = Skills.shotOverride(p, state.time); // 새 STEP 4: 스피더 기습
       // 엔지니어 포격: 학생 기기가 정한 떨어질 거리
@@ -1514,6 +1515,7 @@ const Game = (function () {
   // 특수기를 실제로 씀 (혼자·교사 기기. 학생 명령도 여기로)
   function castSpecialAt(p, tx, ty) {
     const res = Skills.cast(p, tx, ty, state);
+    if (res && res.ok) p.calmT = 0; // 기지 파괴: 스킬을 써도 자연 회복 멈춤
     if (!res.ok) return res;
     // 새 STEP 2: 부쉬 안에서 스킬을 쓰면 잠시 드러남
     // 새 STEP 3: 스피더 순간이동은 공격이 아니므로 드러나지 않음 (부쉬로 숨어 들어가는 기습)
@@ -1668,6 +1670,7 @@ const Game = (function () {
   // 궁극기를 실제로 씀 (혼자·교사 기기. 학생 명령도 여기로)
   function useUlt(p, angle) {
     const res = Ultimate.use(p, angle, state, ultHooks);
+    if (res && res.ok) p.calmT = 0;
     if (!res.ok) return res;
     if (p.isLocal) ultFeedback(p);
     else ultCastHeard({ x: p.x, y: p.y, text: p.charId, pid: p.id });

@@ -239,6 +239,7 @@ const Player = (function () {
 
   function useAmmo(p) {
     p.ammo -= 1;
+    p.calmT = 0; // 기지 파괴: 쏘면 자연 회복 멈춤
     // 궁극기: 스피더 「초고속 돌파」 중에는 더 빨리 연속으로 쏨
     p.fireCooldown = MIN_FIRE_INTERVAL * (typeof Ultimate !== 'undefined' ? Ultimate.fireMult(p) : 1);
     p.stats.shots++;

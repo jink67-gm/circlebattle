@@ -110,6 +110,8 @@ const BaseMode = (function () {
     target.baseHitBy = {};
   }
   function noteHit(target, owner, time) {
+    if (target && !target.pseudo) target.calmT = 0; // 맞으면 자연 회복 멈춤 (타워·미니언에게 맞아도)
+    if (owner && !owner.pseudo) owner.calmT = 0;    // 때려도 멈춤
     if (!S || !target || target.pseudo || !owner || owner.pseudo) return;
     (target.baseHitBy || (target.baseHitBy = {}))[owner.id] = time;
   }
@@ -244,6 +246,16 @@ const BaseMode = (function () {
     if (B.XP.PER_SEC > 0) state.players.forEach((p) => { if (p.alive) addXp(p, B.XP.PER_SEC * dt); });
     // 레벨 15 전설: 체력 회복
     state.players.forEach((p) => { if (p.alive && p.regen > 0 && p.hp < p.maxHp) Player.heal(p, p.regen * dt); });
+    // 자연 회복: 공격하지 않고 맞지도 않은 채 CALM_SEC초가 지나면 1초에 최대 체력의 CALM_REGEN_PCT씩 참
+    state.players.forEach((p) => {
+      if (!p.alive) { p.calmT = 0; return; }
+      p.calmT = (p.calmT || 0) + dt;
+      if (p.calmT >= B.CALM_SEC && p.hp < p.maxHp && !p.inCapQ) {
+        Player.heal(p, p.maxHp * B.CALM_REGEN_PCT * dt);
+        p.calmFx = (p.calmFx || 0) + dt;
+        if (p.calmFx >= 1.2) { p.calmFx = 0; if (h.effect) h.effect({ kind: 'healPulse', x: p.x, y: p.y, color: '#6dffa8', life: 0.6, pid: p.id }); }
+      }
+    });
     // 2) 미니언 무리
     S.waveT -= dt;
     if (S.waveT <= 0) {

@@ -334,6 +334,7 @@ const Settings = (function () {
       '<div class="hr"><b>기본 공격</b><span>탄약 제한 없음 · 공격 쿨타임만 (탄약이 많던 메딕·스피더는 빠르게 연사, 블래스터·레인저는 한 발씩 세게)</span></div>' +
       '<div class="hr"><b>궁극기</b><span>상대 캐릭터·미니언에게만 · 타워·억제기·코어에는 피해 없음</span></div>' +
       '<div class="hr"><b>미니언</b><span>밀어내기·끌어당기기·느려짐·기절·얼음이 모두 먹힘</span></div>' +
+      '<div class="hr"><b>자연 회복</b><span>공격하지 않고 맞지도 않은 채 ' + BB.CALM_SEC + '초가 지나면 1초에 체력의 ' + Math.round(BB.CALM_REGEN_PCT * 100) + '%씩 참</span></div>' +
       '<div class="hr"><b>재등장</b><span>' + s.settings.respawnSeconds + '초 + 캐릭터 레벨 1마다 ' + BB.RESPAWN_PER_LV + '초 (레벨이 높을수록 쓰러지면 오래 쉼)</span></div>' +
       '<div class="hr"><b>길과 미니언</b><span>위·가운데·아래 3개 길. ' + BB.WAVE_SEC + '초마다 길마다 미니언 ' + BB.WAVE_SIZE +
         '마리가 나와 상대 기지로 걸어가요 · 타워는 <em>미니언을 먼저</em> 공격 → 미니언과 함께 밀면 안전</span></div>' +
