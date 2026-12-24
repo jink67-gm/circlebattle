@@ -17,14 +17,18 @@ const Teacher = (function () {
   const STORE_KEY = 'circleBattle.teacherSettings';
 
   // 설정 화면에 보일 항목 (순서대로)
+  const MODE_NAME = { math: '수학 모드', mission: '미션 모드 (문제 없이)', base: '기지 파괴 (LoL)' };
   const FIELDS = [
-    { key: 'mode', label: '게임 모드', text: (v) => (v === 'mission' ? '미션 모드 (문제 없이)' : '수학 모드'),
-      hint: '미션 모드: 점령은 3초 버티면 바로 활성화, 터미널은 간단한 미니게임으로 스킬 LEVEL UP', mathOnly: false },
+    { key: 'mode', label: '게임 모드', text: (v) => MODE_NAME[v],
+      hint: '수학·미션: 점령지역 점수 대결 / 기지 파괴: 큰 맵에서 타워를 부수고 상대 코어 파괴 (경험치로 레벨 업)' },
+    { key: 'map', label: '맵', text: (v) => GameMap.MAP_NAMES[v], hideIn: ['base'], hint: '에너지 경기장: 긴 벽·우회로 / 요새: B존을 둘러싼 성벽과 문 4개' },
+    { key: 'baseTerminal', label: '터미널', text: (v) => (v === 'task' ? '미니게임' : '수학 문제'), onlyIn: ['base'],
+      hint: '기지 파괴 모드에서 에너지 터미널 성공 → 경험치 +' + CONFIG.BASE.XP.TERMINAL },
     { key: 'gameMinutes', label: '게임 시간', text: (v) => v + '분' },
-    { key: 'targetScore', label: '목표 점수', text: (v) => v + '점' },
+    { key: 'targetScore', hideIn: ['base'], label: '목표 점수', text: (v) => v + '점' },
     { key: 'difficulty', mathOnly: true, label: '문제 난이도', text: (v) => ({ easy: '쉬움', normal: '보통', hard: '어려움' }[v]) },
     { key: 'pi', mathOnly: true, label: '원주율', text: (v) => String(v), hint: '이번 경기의 모든 문제와 정답을 이 원주율로 계산해요' }, // 수정 STEP 3
-    { key: 'capSeconds', mathOnly: true, label: '점령 문제 시간', text: (v) => v + '초', // 수정 STEP 6
+    { key: 'capSeconds', mathOnly: true, hideIn: ['base'], label: '점령 문제 시간', text: (v) => v + '초', // 수정 STEP 6
       hint: '학습 결과에 "시간 초과"가 많으면 늘려 주세요' },
     { key: 'missionLimit', label: '터미널 미션 수', text: (v) => v + '번', hint: '한 학생이 한 경기에서 할 수 있는 최대 터미널 미션 수' },
     { key: 'teamSize', label: '팀 크기', text: (v) => v + ' 대 ' + v, hint: '한 팀 최대 인원 (넘치는 학생은 관전)' },
@@ -125,7 +129,7 @@ const Teacher = (function () {
   function renderSettings() {
     el.fields.innerHTML = '';
     FIELDS.forEach((f) => {
-      if (f.mathOnly && settings.mode === 'mission') return; // 미션 모드에는 문제 관련 설정이 필요 없음
+      if (!fieldShown(f, settings)) return; // 모드에 맞지 않는 설정은 숨김
       const row = document.createElement('div');
       row.className = 'set-row';
       row.innerHTML = '<div class="set-label">' + f.label + (f.hint ? '<small>' + f.hint + '</small>' : '') + '</div>';
@@ -142,6 +146,14 @@ const Teacher = (function () {
       row.appendChild(seg);
       el.fields.appendChild(row);
     });
+  }
+
+  // 이 모드에서 보일 설정인지 (미션 모드·미니게임 터미널에는 문제 설정이 필요 없음)
+  function fieldShown(f, s) {
+    if (f.onlyIn && f.onlyIn.indexOf(s.mode) === -1) return false;
+    if (f.hideIn && f.hideIn.indexOf(s.mode) !== -1) return false;
+    if (f.mathOnly && (s.mode === 'mission' || (s.mode === 'base' && s.baseTerminal === 'task'))) return false;
+    return true;
   }
 
   function done() {
@@ -176,9 +188,24 @@ const Teacher = (function () {
   // 설정 한 줄 요약 (교사용 대기방)
   function summary(s) {
     const diff = { easy: '쉬움', normal: '보통', hard: '어려움' }[s.difficulty];
+    if (s.mode === 'base') {
+      const math = s.baseTerminal !== 'task';
+      return [
+        '기지 파괴 (LoL)',
+        s.gameMinutes + '분',
+        '터미널 ' + (math ? '수학 문제 · 난이도 ' + diff + ' · 원주율 ' + (s.pi || CONFIG.ROOM_DEFAULTS.pi) : '미니게임'),
+        '터미널 ' + s.missionLimit + '번',
+        s.teamSize + ' 대 ' + s.teamSize,
+        s.allowDuplicateCharacters ? '같은 캐릭터 여러 명' : '같은 캐릭터 팀마다 한 명',
+        s.specialsEnabled ? '특수기 사용' : '특수기 없음',
+        '재등장 ' + s.respawnSeconds + '초',
+        s.teacherRole === 'play' ? '선생님 참가' : '선생님 관전',
+      ].join(' · ');
+    }
     if (s.mode === 'mission') {
       return [
         '미션 모드 (문제 없이)',
+        (GameMap.MAP_NAMES[s.map] || GameMap.MAP_NAMES.arena),
         s.gameMinutes + '분',
         '목표 ' + s.targetScore + '점',
         '터미널 미션 ' + s.missionLimit + '번',
@@ -191,6 +218,7 @@ const Teacher = (function () {
     }
     return [
       '수학 모드',
+      (GameMap.MAP_NAMES[s.map] || GameMap.MAP_NAMES.arena),
       s.gameMinutes + '분',
       '목표 ' + s.targetScore + '점',
       '난이도 ' + diff,

@@ -189,7 +189,7 @@ const Ultimate = (function () {
       // 레인저 관통 레일건: 같은 방법 (더 가늘고 길고 빠름 · MAX 는 벽도 뚫음)
       u = { ...base, kind: 'cannon', charge: st.charge, speed: st.speed, range: st.range, width: st.width,
         damage: st.damage, knockback: st.knockback, r: st.width, dist: 0, endDist: st.range, fired: false, hit: [],
-        pierce: !!st.pierceWalls, duration: st.charge + st.range / st.speed + 0.35 };
+        pierce: !!st.pierceWalls, execute: !!st.execute, duration: st.charge + st.range / st.speed + 0.35 };
       p.ultT = st.charge + 0.2;
       p.facing = angle;
     } else if (p.charId === 'guardian') {
@@ -429,8 +429,8 @@ const Ultimate = (function () {
       u.hit.push(e.id);
       const shield = Skills.isShielded(e, u.ox, u.oy, world.areas || []);
       if (shield) { h.blocked(shield, e.x, e.y, u.damage); return; }
-      // 즉사 불가: 한 번에 상대 최대 체력의 60%까지
-      const dmg = Math.min(u.damage, Math.floor(e.maxHp * U.MAX_ULT_DAMAGE_PCT));
+      // 즉사 불가: 한 번에 상대 최대 체력의 60%까지 (레인저 레일건은 예외 — 거의 한 방)
+      const dmg = u.execute ? u.damage : Math.min(u.damage, Math.floor(e.maxHp * U.MAX_ULT_DAMAGE_PCT));
       const ok = h.damage(e, dmg, owner || null, e.x, e.y, color, 'ult');
       if (ok) {
         h.effect({ kind: 'ultHit', x: e.x, y: e.y, color, life: 0.5, pid: e.id });
@@ -454,11 +454,13 @@ const Ultimate = (function () {
       world.players.forEach((e) => {
         if (!e.alive || e.inCapQ || e.team === u.team) return;
         const dx = u.x - e.x, dy = u.y - e.y, d = Math.hypot(dx, dy);
-        if (d > u.r || d < 0.45) return;
+        if (d > u.r + 0.5 || d < 0.45) return;
         if (Collision.lineBlocked(u.x, u.y, e.x, e.y)) return;
         if (Skills.fortified(e, world.areas || [])) return;
         const move = Math.min(u.step, d - 0.4);
-        if (move > 0.05) h.knock(e, dx / d * move, dy / d * move, HOLE_TICK * 0.8);
+        if (move > 0.05) h.knock(e, dx / d * move, dy / d * move, HOLE_TICK * 0.95);
+        // 마지막 0.6초: 가운데에 붙잡힘 (못 움직임 — 폭발을 피하기 어렵게)
+        if (u.duration - u.age < 0.6 + HOLE_TICK && d < 2.2) e.frozenT = Math.max(e.frozenT || 0, 0.5);
       });
     }
     if (!u.boomed && u.age >= u.duration - 0.15) {
@@ -994,7 +996,8 @@ const Ultimate = (function () {
       c.strokeStyle = color;
       c.lineWidth = (u.width || 0.7) * 2;
       c.setLineDash([0.5, 0.4]);
-      c.beginPath(); c.moveTo(u.x, u.y); c.lineTo(u.x + Math.cos(u.angle) * 4, u.y + Math.sin(u.angle) * 4); c.stroke();
+      const tl = rail ? 60 : 4; // 레인저 레일건: 맵 끝까지 조준선 (상대가 보고 피할 수 있게)
+      c.beginPath(); c.moveTo(u.x, u.y); c.lineTo(u.x + Math.cos(u.angle) * tl, u.y + Math.sin(u.angle) * tl); c.stroke();
       c.setLineDash([]);
       c.restore();
       return;
@@ -1185,7 +1188,7 @@ const Ultimate = (function () {
     if (charId === 'engineer') parts.push(st.duration + '초 · 사거리 ' + st.range + 'm · 한 발 ' + st.damage);
     if (charId === 'magnet') parts.push('반지름 ' + st.r + 'm · ' + st.duration + '초 동안 끌어당긴 뒤 폭발 피해 ' + st.damage);
     if (charId === 'bomber') parts.push('폭탄 ' + st.count + '개 · 하나마다 반지름 ' + st.r + 'm · 피해 ' + st.damage + ' · 밀어내기 ' + st.knockback + 'm');
-    if (charId === 'ranger') parts.push('피해 ' + st.damage + ' · 사거리 ' + st.range + 'm · 관통' + (st.pierceWalls ? ' · 벽도 뚫음' : ''));
+    if (charId === 'ranger') parts.push('피해 ' + st.damage + ' (거의 한 방) · 벽을 뚫고 맵 끝까지 · 여러 명 관통 · 조준 ' + st.charge + '초');
     if (charId === 'frost') parts.push('반지름 ' + st.r + 'm · ' + st.slowSec + '초 동안 ' + Math.round((1 - st.slowFactor) * 100) + '% 느려지다가 꽁꽁 ' + st.freezeSec + '초 · 얼음 피해 ' + st.damage);
     return parts.join('');
   }

@@ -105,14 +105,14 @@ const CHARACTERS = {
     // PNG 캐릭터 적용: 탄약이 가장 많고(6발) 빨리 차지만 한 발은 약함 (12 → 9, 충전 1.3 → 0.95초) — 빠른 견제
     // 공격 보강: 너무 약해 견제가 안 됨 → 한 발 9 → 11, 탄 속도 14 → 16 (블래스터보다는 약하게)
     attack: { name: '에너지탄', damage: 11, range: 10, reloadSec: 0.95, ammo: 6, shape: 'bolt', speed: 16, size: 0.17 },
-    // 교실 피드백: 디버프 추가 — 같은 원 안의 상대는 「약화」(방어력↓: 받는 피해 weakPct 만큼 더), 원을 나가도 1초 더
-    special: { name: '회복·약화존', type: 'heal', castRange: 9, cost: 25,
-      desc: '원 안의 우리 팀 체력을 매초 회복 + 원 안의 상대는 약화(방어력↓: 받는 피해 증가)',
+    // 교실 피드백(5차): 약화(디버프)는 없앰 — 회복에만 집중
+    special: { name: '회복존', type: 'heal', castRange: 9, cost: 25,
+      desc: '원 안의 우리 팀 체력을 매초 회복',
       levels: [
         // 새 STEP 4: 1초 회복 8·10·12 → 9·11·13 / PNG 캐릭터 적용: 탄약이 많아진 만큼 MAX 는 13 → 12, 놓자마자 +15 → +10
-        { r: 2, duration: 5, healPerSec: 9, weakPct: 0.15 },
-        { r: 3, duration: 6, healPerSec: 11, weakPct: 0.2 },
-        { r: 4, duration: 7, healPerSec: 12, burst: 10, weakPct: 0.25 }, // MAX: 놓자마자 +10 바로 회복
+        { r: 2, duration: 5, healPerSec: 9 },
+        { r: 3, duration: 6, healPerSec: 11 },
+        { r: 4, duration: 7, healPerSec: 12, burst: 10 }, // MAX: 놓자마자 +10 바로 회복
       ] },
     // 궁극기 (교실 피드백): 넓은 원 안 우리 팀 체력 모두 회복 + 원 안에서 쓰러져 재충전(부활)을 기다리는 친구는
     //   기다리지 않고 쓰러진 그 자리에서 바로 부활 (체력 가득)
@@ -208,52 +208,62 @@ const CHARACTERS = {
   magnet: {
     id: 'magnet', name: '매그넷', role: '제어형', tagline: '상대를 끌어당기는 자석',
     hp: 105, speed: 4.6,
-    // 느리고 큰 전자기 구체 (맞히기 쉽지만 한 발은 보통)
-    attack: { name: '전자기 구체', damage: 15, range: 8, reloadSec: 1.3, ammo: 4, shape: 'orb', speed: 12, size: 0.3 },
-    // 자석 끌어당김: 원을 놓는 순간 원 안의 상대를 가운데로 끌어당기고, 1초마다 다시 조금씩 끌어당기며 찌릿 피해
-    //   pull  처음 끌어당기는 거리(m, 가운데보다 더 끌려가지는 않음) — 그 뒤 1초마다 절반만큼
-    //   → 블래스터 폭발·프로스트 냉기와 함께 쓰면 좋음 (팀 협동)
+    // 전자파 (교실 피드백: 기본 공격을 전자파로): 앞으로 퍼지는 부채꼴 전기 물결 — 닿은 상대 모두 피해 + 매그넷 쪽으로 살짝 끌어옴 (tug m)
+    //   가디언 충격파보다 길고 좁음. 여러 명·미니언을 한 번에 맞힘
+    attack: { name: '전자파', damage: 12, range: 6.5, reloadSec: 1.3, ammo: 4, shape: 'wave', speed: 15, size: 0.26, spreadDeg: 40, tug: 1.0 },
+    // 자석 끌어당김 (교실 피드백: 너무 약함 → 강하게): 원 안의 상대를 매그넷 바로 앞(1.6m)까지 한 번에 끌어옴
+    //   + 피해 + 잠깐 느리게 (slowSec) · MAX 는 끌려온 상대가 잠깐 못 움직임 (root)
+    //   → 끌어와서 우리 팀이 한꺼번에 공격 / 블래스터 폭발·프로스트 냉기 안으로
     special: { name: '자석 끌어당김', type: 'pull', castRange: 9, cost: 25,
-      desc: '원 안의 상대를 가운데로 끌어당김 · 1초마다 다시 끌어당기며 찌릿 피해',
+      desc: '원 안의 상대를 내 바로 앞까지 한 번에 끌어옴 + 피해 + 잠깐 느리게',
       levels: [
-        { r: 2.5, duration: 3, pull: 1.6, dps: 3 },
-        { r: 3.5, duration: 3.5, pull: 2.2, dps: 4 },
-        { r: 3.5, duration: 4, pull: 2.8, dps: 5, slowFactor: 0.8 }, // MAX: 범위는 LV2 그대로 · 원 안 상대 20% 느리게
+        { r: 2.5, duration: 0.8, damage: 8,  slowSec: 1.0 },
+        { r: 3.5, duration: 0.8, damage: 10, slowSec: 1.3 },
+        { r: 3.5, duration: 0.8, damage: 12, slowSec: 1.5, root: 0.6 }, // MAX: 범위는 LV2 그대로 · 끌려온 상대 0.6초 못 움직임
       ] },
     // 궁극기: 바라보는 쪽 앞에 블랙홀 — 계속 끌어당기다가 마지막에 펑! (피해는 최대 체력의 60%까지)
     //   dist 블랙홀이 생기는 거리 · step 0.4초마다 끌어당기는 거리 · damage 마지막 폭발 피해
-    ultimate: { name: '블랙홀', desc: '앞쪽에 블랙홀을 만들어 상대를 계속 끌어당긴 뒤 폭발',
+    //   교실 피드백: 끌어당기는 힘이 너무 약함 → 범위·힘을 크게 (걸어서는 거의 못 빠져나감), 마지막 0.6초는 가운데에 붙잡음
+    ultimate: { name: '블랙홀', desc: '앞쪽에 커다란 블랙홀 · 상대를 강하게 빨아들여 가운데에 붙잡은 뒤 폭발',
       levels: [
-        { r: 4.5, dist: 7, duration: 2.5, step: 0.9, damage: 30 },
-        { r: 5.5, dist: 8, duration: 3, step: 1.1, damage: 38 },
+        { r: 6, dist: 7, duration: 2.6, step: 2.0, damage: 32 },
+        { r: 7, dist: 8, duration: 3, step: 2.5, damage: 40 },
       ] },
     accent: '#ff7a59', emblem: 'magnet',
   },
   bomber: {
     id: 'bomber', name: '봄버', role: '함정형', tagline: '지뢰를 숨기는 함정형',
     hp: 100, speed: 4.6,
-    // 가까이서 강한 폭탄 (사거리가 짧고 느림)
-    attack: { name: '미니 폭탄', damage: 22, range: 6.5, reloadSec: 1.5, ammo: 3, shape: 'orb', speed: 11, size: 0.3 },
+    // 미니 폭탄 (교실 피드백: 특색 없음 → 터지는 폭탄): 맞히거나, 벽에 닿거나, 끝까지 날아가면 「펑」
+    //   burst 반지름 안의 상대 모두 피해 (직접 맞은 상대는 100%, 둘레는 splashPct) — 여러 명·미니언에 강함
+    attack: { name: '미니 폭탄', damage: 20, range: 6.5, reloadSec: 1.5, ammo: 3, shape: 'orb', speed: 11, size: 0.3,
+      burst: 1.8, splashPct: 0.6 },
     // 함정 지뢰: 놓은 곳에 원 모양 지뢰 (상대에게는 아주 희미하게만 보임) — 상대가 원에 들어오면 펑! 피해 + 밀어내기
     //   arm 놓고 나서 작동하기까지(초) · maxCount 한 번에 놓을 수 있는 수 (넘으면 가장 오래된 것이 사라짐)
     special: { name: '함정 지뢰', type: 'mine', castRange: 5, cost: 20, arm: 0.8,
       desc: '원 모양 지뢰를 숨겨 둠 · 상대가 원에 들어오면 폭발(피해 + 밀어내기) · 점령지역 지키기에 좋음',
       levels: [
-        { r: 2, duration: 20, damage: 24, knockback: 1.5, maxCount: 1 },
-        { r: 2.5, duration: 24, damage: 28, knockback: 2.0, maxCount: 2 },
-        { r: 2.5, duration: 28, damage: 34, knockback: 2.5, maxCount: 3 }, // MAX: 범위는 LV2 그대로 · 지뢰 3개까지
+        // 교실 피드백: 지뢰가 조금 셈 → 24·28·34 → 20·24·29
+        { r: 2, duration: 20, damage: 20, knockback: 1.5, maxCount: 1 },
+        { r: 2.5, duration: 24, damage: 24, knockback: 2.0, maxCount: 2 },
+        { r: 2.5, duration: 28, damage: 29, knockback: 2.5, maxCount: 3 }, // MAX: 범위는 LV2 그대로 · 지뢰 3개까지
       ] },
-    // 궁극기: 바라보는 쪽으로 줄지어 폭격 — 가까운 곳부터 차례로 펑펑 (원마다 피해 + 밀어내기, 최대 체력의 60%까지)
-    ultimate: { name: '융단 폭격', desc: '바라보는 쪽으로 폭탄이 줄지어 떨어짐 · 원마다 피해 + 밀어내기',
+    // 궁극기: 바라보는 쪽으로 미사일이 줄지어 날아와 꽂힘 — 가까운 곳부터 차례로 펑펑 (원마다 피해 + 밀어내기, 최대 체력의 60%까지)
+    ultimate: { name: '미사일 폭격', desc: '바라보는 쪽으로 미사일이 하늘에서 날아와 줄지어 꽂힘 · 원마다 피해 + 밀어내기',
       levels: [
-        { count: 5, spacing: 2.2, r: 2, damage: 22, knockback: 1.0, delay: 0.6, step: 0.18 },
-        { count: 7, spacing: 2.2, r: 2.3, damage: 26, knockback: 1.4, delay: 0.55, step: 0.15 },
+        // delay: 첫 미사일이 꽂히기까지 (미사일이 날아오는 시간 — 떨어질 자리 표시를 보고 피할 수 있음)
+        { count: 5, spacing: 2.2, r: 2, damage: 22, knockback: 1.0, delay: 0.85, step: 0.16 },
+        { count: 7, spacing: 2.2, r: 2.3, damage: 26, knockback: 1.4, delay: 0.8, step: 0.14 },
       ] },
     accent: '#ffa63d', emblem: 'bomb',
   },
   ranger: {
     id: 'ranger', name: '레인저', role: '저격형', tagline: '멀리서 정확한 저격수',
     hp: 85, speed: 4.9,
+    // 특성 (교실 피드백: 사거리 말고 특색이 없음) — 멀리서 맞힐수록 강함 + 맞힌 상대를 「표적」으로
+    //   far: 이 거리(m)부터 피해가 늘어 사거리 끝에서 +maxBonus / mark: 맞은 상대가 markSec 동안 드러나고 받는 피해 +markPct
+    passive: { name: '원거리 저격', far: 6, maxBonus: 0.6, markSec: 2.5, markPct: 0.12,
+      desc: '멀리서 맞힐수록 피해 증가 (사거리 끝 +60%) · 맞은 상대는 2.5초 동안 「표적」(부쉬에서도 드러나고 받는 피해 +12%)' },
     // 사거리가 가장 길고 빠른 저격탄 — 대신 탄약 3발, 충전이 느리고 체력이 낮음
     attack: { name: '저격탄', damage: 22, range: 13, reloadSec: 1.8, ammo: 3, shape: 'bolt', speed: 30, size: 0.15 },
     // 레이더 스캔: 원 안의 상대를 찾아냄 — 부쉬에 숨어도 드러나고 「표적」(받는 피해 증가)
@@ -264,11 +274,13 @@ const CHARACTERS = {
         { r: 4, duration: 6, weakPct: 0.15 },
         { r: 4, duration: 8, weakPct: 0.2, linger: 2 }, // MAX: 범위는 LV2 그대로 · 원을 나가도 2초 더 드러남
       ] },
-    // 궁극기: 잠깐 조준한 뒤 아주 빠르고 긴 레일건 — 여러 명 관통 (MAX 는 벽도 뚫음)
-    ultimate: { name: '관통 레일건', desc: '0.7초 조준 뒤 아주 긴 레일건 발사 · 여러 명 관통 (LEVEL 3 MAX 는 벽도 관통)',
+    // 궁극기 (교실 피드백: 장애물을 모두 뚫고 맵 끝까지, 아주 강하게 — 거의 한 방)
+    //   대신 조준(charge)이 길고 폭이 가늘어서, 조준선을 보고 옆으로 피할 수 있음
+    //   execute: 궁극기 피해 상한(최대 체력의 60%)을 받지 않음
+    ultimate: { name: '관통 레일건', desc: '0.9초 조준 뒤 벽을 모두 뚫고 맵 끝까지 날아가는 레일건 · 맞으면 거의 한 방 · 여러 명 관통',
       levels: [
-        { charge: 0.7, damage: 46, range: 24, width: 0.45, speed: 42, knockback: 0.6 },
-        { charge: 0.6, damage: 56, range: 28, width: 0.55, speed: 46, knockback: 0.8, pierceWalls: true },
+        { charge: 0.9, damage: 160, range: 200, width: 0.45, speed: 60, knockback: 0.6, pierceWalls: true, execute: true },
+        { charge: 0.8, damage: 220, range: 200, width: 0.55, speed: 70, knockback: 0.8, pierceWalls: true, execute: true },
       ] },
     accent: '#3fe0c5', emblem: 'scope',
   },

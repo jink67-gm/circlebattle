@@ -68,6 +68,8 @@ const Collision = (function () {
       }
       if (!moved) break;
     }
+    // 기지 파괴 모드: 타워·코어 둘레(원)는 지나갈 수 없음
+    if (typeof BaseMode !== 'undefined' && BaseMode.pushOut(e)) hit = true;
 
     // 경기장 테두리
     const W = GameMap.width, H = GameMap.height, r = e.radius;

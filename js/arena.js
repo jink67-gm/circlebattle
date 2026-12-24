@@ -24,8 +24,44 @@ const ArenaArt = (function () {
   }
 
   // ---------------- 배치 ----------------
+  // 맵이 바뀌면 장식 정보를 다시 계산
+  function reset() { L = null; }
+
+  // 요새·기지전 맵: map.js 의 deco 값으로 장식 정보
+  function decoLayout() {
+    const D = GameMap.deco;
+    const conduits = D.conduits.map((pts) => pts.map((p) => p.slice()));
+    measure(conduits);
+    const vents = [];
+    const W = GameMap.width, Ht = GameMap.height;
+    D.vents.forEach(([x, y]) => {
+      [[x, y], [W - x - 1.6, y], [x, Ht - y - 0.9], [W - x - 1.6, Ht - y - 0.9]].forEach(([vx, vy]) => vents.push({ x: vx, y: vy, w: 1.6, h: 0.9 }));
+    });
+    L = {
+      conduits, vents, corridors: D.corridors || [],
+      gens: GameMap.crates.filter((r) => r.w >= 1.55),
+      crates: GameMap.crates.filter((r) => r.w < 1.55),
+      barriers: GameMap.walls.filter((r) => r.h > r.w && r.h <= 3.2),
+      walls: GameMap.walls.filter((r) => !(r.h > r.w && r.h <= 3.2)),
+    };
+    return L;
+  }
+  function measure(conduits) {
+    conduits.forEach((pts) => {
+      let len = 0;
+      pts.lens = [];
+      for (let i = 1; i < pts.length; i++) {
+        const l = Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+        pts.lens.push(l);
+        len += l;
+      }
+      pts.len = len;
+    });
+  }
+
   function layout() {
     if (L) return L;
+    if (GameMap.deco) return decoLayout();
     const W = GameMap.width, Ht = GameMap.height;
     const mirX = (pts) => pts.map(([x, y]) => [W - x, y]);
     const mirY = (pts) => pts.map(([x, y]) => [x, Ht - y]);
@@ -84,6 +120,8 @@ const ArenaArt = (function () {
     drawFloor(c, W, Ht, onePx);
     drawCorridors(c, lay.corridors, onePx);
     drawGrid(c, b, W, Ht, onePx);
+    if (GameMap.lanePaths) drawLaneFloors(c);
+    if (GameMap.deco && GameMap.deco.river) drawRiver(c, W, Ht);
     drawCourt(c, W, Ht);
     drawLaneMarks(c, W, Ht);
     lay.vents.forEach((v) => drawVent(c, v));
@@ -191,14 +229,16 @@ const ArenaArt = (function () {
 
   // 가운데 경기선 + B 둘레 큰 경기장 원 (눈금)
   function drawCourt(c, W, Ht) {
-    const zB = GameMap.zones[1];
+    const D = GameMap.deco;
+    const zB = GameMap.zones[D ? (D.court === null || D.court === undefined ? -1 : D.court) : 1];
     c.save();
     c.strokeStyle = 'rgba(235, 240, 255, 0.14)';
     c.lineWidth = 0.12;
     c.setLineDash([0.9, 0.6]);
     c.beginPath(); c.moveTo(W / 2, 0.4); c.lineTo(W / 2, Ht - 0.4); c.stroke();
     c.setLineDash([]);
-    const R = zB.r + 3.2;
+    if (!zB) { c.restore(); return; }
+    const R = D && D.courtR ? D.courtR : zB.r + 3.2;
     c.strokeStyle = 'rgba(235, 240, 255, 0.12)';
     c.lineWidth = 0.1;
     c.beginPath(); c.arc(zB.x, zB.y, R, 0, TAU); c.stroke();
@@ -215,7 +255,9 @@ const ArenaArt = (function () {
 
   // 레인 표시: 시작 지역 앞 바닥에 "→ A" 같은 길 안내 + 존 쪽을 가리키는 화살표
   function drawLaneMarks(c, W, Ht) {
-    const marks = [['A', 16, 11.2], ['B', 16.5, 24], ['C', 16, 36.8]];
+    const D = GameMap.deco;
+    const marks = D ? D.laneMarks : [['A', 16, 11.2], ['B', 16.5, 24], ['C', 16, 36.8]];
+    const arrows = D ? D.arrows : [[26, 9], [26, 39], [26.3, 22.9]];
     ['SOLAR', 'LUNAR'].forEach((t) => {
       const col = H.hexAlpha(CONFIG.TEAMS[t].color, 0.28);
       const flip = t === 'LUNAR';
@@ -224,7 +266,7 @@ const ArenaArt = (function () {
         H.text(c, flip ? id + ' ←' : '→ ' + id, mx, y, 1.1, col, 'bold');
       });
       // 존 앞 화살표 (>>)
-      [[26, 9], [26, 39], [26.3, 22.9]].forEach(([x, y]) => {
+      arrows.forEach(([x, y]) => {
         const mx = flip ? W - x : x, d = flip ? -1 : 1;
         c.strokeStyle = col;
         c.lineWidth = 0.14;
@@ -249,6 +291,65 @@ const ArenaArt = (function () {
     c.beginPath();
     for (let x = v.x + 0.2; x < v.x + v.w - 0.1; x += 0.2) { c.moveTo(x, v.y + 0.12); c.lineTo(x, v.y + v.h - 0.12); }
     c.stroke();
+  }
+
+  // 기지전 맵: 미니언이 걷는 길 (밝은 바닥 띠 + 가장자리 점선)
+  function drawLaneFloors(c) {
+    const W = GameMap.width;
+    c.save();
+    c.lineCap = 'round';
+    c.lineJoin = 'round';
+    Object.keys(GameMap.lanePaths).forEach((k) => {
+      const pts = GameMap.lanePaths[k];
+      const path = () => { c.beginPath(); pts.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y))); };
+      path();
+      c.strokeStyle = 'rgba(150, 165, 255, 0.10)';
+      c.lineWidth = 6.2;
+      c.stroke();
+      c.strokeStyle = 'rgba(10, 12, 34, 0.35)';
+      c.lineWidth = 5.6;
+      c.stroke();
+      c.setLineDash([0.8, 0.6]);
+      c.strokeStyle = 'rgba(235, 240, 255, 0.10)';
+      c.lineWidth = 0.08;
+      c.stroke();
+      c.setLineDash([]);
+    });
+    // 가운데 선에서 양 팀 쪽 색으로 살짝
+    [['SOLAR', 0, W / 2], ['LUNAR', W / 2, W]].forEach(([t, x0, x1]) => {
+      c.save();
+      c.beginPath(); c.rect(x0, 0, x1 - x0, GameMap.height); c.clip();
+      Object.keys(GameMap.lanePaths).forEach((k) => {
+        const pts = GameMap.lanePaths[k];
+        c.beginPath(); pts.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y)));
+        c.strokeStyle = H.hexAlpha(CONFIG.TEAMS[t].color, 0.06);
+        c.lineWidth = 5.6;
+        c.stroke();
+      });
+      c.restore();
+    });
+    c.restore();
+  }
+
+  // 기지전 맵: 가운데 강 (세로 물결 띠)
+  function drawRiver(c, W, Ht) {
+    const x = W / 2;
+    const g = c.createLinearGradient(x - 4, 0, x + 4, 0);
+    g.addColorStop(0, 'rgba(70, 160, 255, 0)');
+    g.addColorStop(0.5, 'rgba(70, 160, 255, 0.16)');
+    g.addColorStop(1, 'rgba(70, 160, 255, 0)');
+    c.fillStyle = g;
+    c.fillRect(x - 4, 0, 8, Ht);
+    c.strokeStyle = 'rgba(150, 210, 255, 0.18)';
+    c.lineWidth = 0.08;
+    for (let k = -1; k <= 1; k++) {
+      c.beginPath();
+      for (let y = 0; y <= Ht; y += 0.5) {
+        const xx = x + k * 2 + Math.sin(y * 0.6 + k) * 0.4;
+        if (y === 0) c.moveTo(xx, y); else c.lineTo(xx, y);
+      }
+      c.stroke();
+    }
   }
 
   // 에너지 선: 어두운 홈 + 빛나는 가운데 선 + 이음 마디
@@ -739,5 +840,5 @@ const ArenaArt = (function () {
     }
   }
 
-  return { init, drawStatic, drawLive, zoneBase, layout };
+  return { init, drawStatic, drawLive, zoneBase, layout, reset };
 })();

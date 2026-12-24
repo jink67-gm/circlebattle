@@ -42,7 +42,8 @@ const Lobby = (function () {
     // 혼자 연습: 수학 모드 ↔ 미션 모드(문제 없이) 바꾸기
     el.modeBtn.addEventListener('click', () => {
       if (!room || room.mode !== 'practice') return;
-      room.settings.mode = room.settings.mode === 'mission' ? 'math' : 'mission';
+      const order = ['math', 'mission', 'base'];
+      room.settings.mode = order[(order.indexOf(room.settings.mode) + 1) % order.length];
       render();
     });
     el.hostNote = document.getElementById('host-note');
@@ -389,7 +390,7 @@ const Lobby = (function () {
         ' · 한 발 충전 ' + ch.attack.reloadSec + '초</div>' +
       '<div class="cd-line"><b>특수기</b> ' + sp.name + ' — ' + sp.desc + '</div>' +
       // 새 STEP 4: 늘 켜져 있는 특성 (메딕 회복 오라)
-      (ch.passive ? '<div class="cd-line"><b>특성</b> ' + ch.passive.name + ' — 둘레 ' + ch.passive.r + 'm 안 친구들이 1초에 ' + ch.passive.healPerSec + '씩 회복</div>' : '') +
+      (ch.passive ? '<div class="cd-line"><b>특성</b> ' + ch.passive.name + ' — ' + (ch.passive.desc || '둘레 ' + ch.passive.r + 'm 안 친구들이 1초에 ' + ch.passive.healPerSec + '씩 회복') + '</div>' : '') +
       '<div class="cd-line cd-math">' + radiusLine + '</div></div>' +
       // 캐릭터 리디자인: 터미널 문제로 강해지면 모습도 바뀜 (LEVEL 2 장비 빛, LEVEL 3 MAX 금색)
       '<div class="cd-levels">' + [1, 2, 3].map((lv) => '<figure><canvas class="cd-lv" data-lv="' + lv + '"></canvas><figcaption>' +
@@ -450,7 +451,8 @@ const Lobby = (function () {
 
     const mm = room.settings && room.settings.mode === 'mission';
     el.modeBtn.hidden = !room.settings;
-    el.modeBtn.textContent = (mm ? '🎮 미션 모드 (문제 없이)' : '🧮 수학 모드') + (room.mode === 'practice' ? ' ⇄' : '');
+    const bm = room.settings && room.settings.mode === 'base';
+    el.modeBtn.textContent = (bm ? '🏰 기지 파괴 (LoL)' : mm ? '🎮 미션 모드 (문제 없이)' : '🧮 수학 모드') + (room.mode === 'practice' ? ' ⇄' : '');
     el.modeBtn.disabled = room.mode !== 'practice';
     el.modeBtn.classList.toggle('mission', mm);
 

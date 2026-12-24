@@ -38,6 +38,7 @@ const Results = (function () {
         support: s.support | 0, healed: Math.round(s.healed || 0), capture: r1(s.capture), zoneTime: Math.round(s.zoneTime || 0),
         boosts: s.boosts | 0, // 수정 STEP 5: TEAM BOOST 횟수
         tasks: s.tasks | 0, taskOk: s.taskOk | 0, // 미션 모드: 터미널 미니게임 횟수·성공
+        minions: s.minions | 0, towers: s.towers | 0, lvl: p.lvl | 0, // 기지 파괴 모드: 미니언·타워·캐릭터 레벨
       },
       ms: (p.missionLog || []).map((m) => ({
         id: m.id, type: m.type | 0, category: m.category || '', difficulty: m.difficulty | 0,
@@ -131,8 +132,15 @@ const Results = (function () {
    * @param rec  recordOf() 모양, null 이면 기다리는 중
    */
   // 미션 모드(문제 없이) 경기: 수학 기록 대신 미션·전투 기록 (game.js 가 경기마다 알려 줌)
-  let missionMode = false;
-  function setMode(m) { missionMode = m === 'mission'; }
+  let missionMode = false, baseMode = false;
+  function setMode(m, base) { missionMode = m === 'mission'; baseMode = !!base; }
+  // 기지 파괴 모드: 점령 기여 대신 타워·미니언, 스킬 대신 캐릭터 레벨
+  function baseTiles(tile, rec, st) {
+    return tile('🏰', '부순 타워', (st.towers | 0) + '개', '미니언 ' + (st.minions | 0)) +
+      tile('🎯', '공격 성공', (st.hits | 0) + '번', '') +
+      tile('🤝', '지원', (st.support | 0) + '번', '') +
+      tile('⭐', '캐릭터 레벨', 'Lv ' + (st.lvl || 1), '스킬 ' + (st.specials | 0) + '번 사용');
+  }
 
   function showMine(rec, waiting) {
     const box = document.getElementById('result-record');
@@ -150,7 +158,8 @@ const Results = (function () {
       tile('🧮', '푼 문제', sum.total + '개', '') +
       tile('✅', '정답', sum.correct + '개', sum.total ? '정답률 ' + sum.rate + '%' : '');
     // partial: 교사 기기 기록을 받지 못해 내 기기의 수학 기록만 있을 때
-    if (!rec.partial) {
+    if (!rec.partial && baseMode) html += baseTiles(tile, rec, st);
+    else if (!rec.partial) {
       html += tile('⭕', '점령 기여', r1(st.capture) + '㎡', '') +
         tile('🎯', '공격 성공', (st.hits | 0) + '번', '') +
         tile('🤝', '지원', (st.support | 0) + '번', st.boosts ? 'TEAM BOOST ' + st.boosts + '번' : '') +
@@ -169,15 +178,16 @@ const Results = (function () {
     const st = rec.st || {};
     const tile = (icon, label, value, sub) => '<div class="rr-tile"><span class="rr-icon">' + icon + '</span>' +
       '<span class="rr-label">' + label + '</span><b>' + value + '</b>' + (sub ? '<small>' + sub + '</small>' : '') + '</div>';
-    let html = '<div class="rr-head">내 기록 · 미션 모드</div><div class="rr-grid' + (rec.partial ? ' partial' : '') + '">' +
+    let html = '<div class="rr-head">내 기록 · ' + (baseMode ? '기지 파괴' : '미션 모드') + '</div><div class="rr-grid' + (rec.partial ? ' partial' : '') + '">' +
       tile('🎮', '미션 성공', (st.taskOk | 0) + '번', st.tasks ? (st.tasks | 0) + '번 도전' : '');
-    if (!rec.partial) {
+    if (!rec.partial && baseMode) html += baseTiles(tile, rec, st);
+    else if (!rec.partial) {
       html += tile('⭕', '점령 기여', r1(st.capture) + '㎡', '') +
         tile('🎯', '공격 성공', (st.hits | 0) + '번', '') +
         tile('🤝', '지원', (st.support | 0) + '번', st.boosts ? 'TEAM BOOST ' + st.boosts + '번' : '') +
         tile('✨', '스킬', 'LEVEL ' + (rec.level | 0) + ((rec.level | 0) >= SKILL_LEVEL_MAX ? ' MAX' : ''), (st.specials | 0) + '번 사용');
     }
-    html += '</div><div class="rr-msg">' + (st.taskOk ? '터미널 미션으로 스킬을 키웠어요! 다음엔 점령지역도 함께 지켜 봐요.'
+    html += '</div><div class="rr-msg">' + (baseMode ? '미니언과 함께 길을 밀고, 타워를 부숴 코어까지!' : st.taskOk ? '터미널 미션으로 스킬을 키웠어요! 다음엔 점령지역도 함께 지켜 봐요.'
       : '다음 경기에서는 에너지 터미널 미션으로 스킬을 키워 봐요!') + '</div>';
     box.innerHTML = html;
   }
@@ -199,7 +209,7 @@ const Results = (function () {
     if (missionMode) {
       const sum = (t) => people.filter((r) => r.team === t).reduce((n, r) => n + ((r.st && r.st.taskOk) | 0), 0);
       const line = (t) => '<div class="rr-team ' + t.toLowerCase() + '"><span>' + CONFIG.TEAMS[t].name + '</span> 미션 성공 <b>' + sum(t) + '번</b></div>';
-      box.innerHTML = '<div class="rr-head">우리 반 · 미션 모드</div><div class="rr-class">' + line('SOLAR') + line('LUNAR') + '</div>' +
+      box.innerHTML = '<div class="rr-head">우리 반 · ' + (baseMode ? '기지 파괴' : '미션 모드') + '</div><div class="rr-class">' + line('SOLAR') + line('LUNAR') + '</div>' +
         '<div class="rr-cats">미션 모드는 수학 문제가 없어서 학습 결과에 기록하지 않아요</div>';
       return;
     }

@@ -72,6 +72,9 @@ const CONFIG = {
   // ---------------- 교사가 방을 만들 때의 기본 설정 ----------------
   ROOM_DEFAULTS: {
     mode: 'math',                 // 게임 모드: 'math' 수학 모드(문제 풀기) / 'mission' 미션 모드(문제 없이 미니게임)
+                                  //           'base' 기지 파괴 모드 (기지전 맵 · 타워·코어·미니언 · 경험치로 레벨 업)
+    map: 'arena',                 // 점령 모드의 맵: 'arena' 에너지 경기장 / 'fort' 요새 (기지 파괴 모드는 기지전 맵)
+    baseTerminal: 'math',         // 기지 파괴 모드의 터미널: 'math' 수학 문제 / 'task' 미니게임
     gameMinutes: 8,               // 5 / 8 / 10
     targetScore: 30,              // 20 / 30 / 40
     difficulty: 'normal',         // 'easy' / 'normal' / 'hard'
@@ -88,8 +91,10 @@ const CONFIG = {
 
   // 교사 설정 화면에서 고를 수 있는 값들
   ROOM_OPTIONS: {
-    mode: ['math', 'mission'],
-    gameMinutes: [5, 8, 10],
+    mode: ['math', 'mission', 'base'],
+    map: ['arena', 'fort'],
+    baseTerminal: ['math', 'task'],
+    gameMinutes: [5, 8, 10, 12],
     targetScore: [20, 30, 40],
     difficulty: ['easy', 'normal', 'hard'],
     pi: [3.14, 3],
@@ -176,6 +181,38 @@ const CONFIG = {
       { id: 'speed',  label: 'TEAM SPEED',  desc: '팀 전체 5초 동안 10% 빠르게' },
       { id: 'charge', label: 'TEAM CHARGE', desc: '팀 전체 스킬 에너지 ⚡+8' },
     ],
+  },
+
+  // ---------------- 기지 파괴 모드 (base.js) ----------------
+  // 상대 코어를 부수면 승리. 코어는 그 팀 타워를 1개 이상 부숴야 피해를 받음
+  // 시간이 끝나면: 부순 타워가 많은 팀 → 같으면 남은 기지 체력(타워+코어 %)이 많은 팀 → 그래도 같으면 무승부
+  BASE: {
+    TOWER:  { hp: 650,  r: 1.3, range: 7.5, interval: 1.1, dmgPlayer: 16, dmgMinion: 30 },
+    CORE:   { hp: 1200, r: 2.0, range: 8,   interval: 1.0, dmgPlayer: 22, dmgMinion: 40 },
+    STRUCT_DMG_MULT: 0.8,  // 캐릭터가 타워·코어에 주는 피해 배수 (미니언과 함께 밀어야 빨리 부서짐)
+    // 미니언: 길을 따라 걸어가며 가까운 상대(미니언 → 캐릭터 → 타워 순)를 공격
+    MINION: { hp: 70, speed: 3.0, r: 0.45, range: 3.4, aggro: 6, interval: 1.1, damage: 7, dmgStruct: 10 },
+    WAVE_SEC: 25,          // 미니언 무리가 나오는 간격 (초)
+    FIRST_WAVE_SEC: 6,     // 경기 시작 뒤 첫 무리
+    WAVE_SIZE: 3,          // 한 길에 한 번에 나오는 미니언 수
+    // 경험치(XP)와 레벨 (최대 10) — 터미널 대신 경험치로 성장
+    //   레벨 2 → 고유 스킬 LEVEL 1 · 레벨 4 → 스킬 LEVEL 2(궁극기 해금) · 레벨 6 → 스킬 LEVEL 3 MAX
+    //   레벨마다 최대 체력 +6% · 주는 피해 +5%
+    LEVEL_MAX: 10,
+    XP_NEED: [0, 40, 100, 180, 280, 400, 540, 700, 880, 1080], // 레벨 n 이 되는 데 필요한 누적 경험치 (n = 1~10)
+    SKILL_AT: [2, 4, 6],   // 스킬 LEVEL 1·2·3 이 되는 캐릭터 레벨
+    HP_PER_LV: 0.06,
+    DMG_PER_LV: 0.05,
+    XP: {
+      PER_SEC: 1,          // 살아 있으면 1초에
+      MINION: 12,          // 미니언 쓰러뜨림 (마지막 한 방)
+      MINION_NEAR: 5,      // 가까이(9m) 있던 우리 팀
+      KNOCKOUT: 45,        // 상대 캐릭터 쓰러뜨림
+      ASSIST: 20,          // 4초 안에 함께 맞힌 우리 팀
+      TOWER: 60,           // 타워를 부수면 우리 팀 모두
+      TERMINAL: 60,        // 터미널 문제·미션 성공
+      TERMINAL_TRY: 15,    // 틀려도(참여)
+    },
   },
 
   // ---------------- 궁극기 (ultimate.js) ----------------

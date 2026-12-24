@@ -936,3 +936,24 @@ body:not(.practice-mode) .test-tool { display: none; }
   #btn-ult.ready .ul-pct { font-size: 11px; }
   #special-panel .sp-row { gap: 6px; }
 }
+
+/* =========================================================
+   기지 파괴 모드: 캐릭터 레벨 + 경험치 (체력 막대 위)
+   ========================================================= */
+#xp-badge {
+  position: absolute; left: 0; bottom: calc(100% + 4px);
+  display: flex; align-items: center; gap: 6px;
+  padding: 2px 8px 2px 4px; border-radius: 999px;
+  background: rgba(13, 17, 48, 0.85); border: 2px solid rgba(198, 255, 74, 0.6);
+}
+#xp-badge[hidden] { display: none; }
+#xp-badge b { font-weight: normal; font-size: 13px; color: #c6ff4a; min-width: 34px; text-align: center; }
+#xp-badge .xp-track { width: 110px; height: 7px; border-radius: 4px; background: rgba(243, 245, 255, 0.15); overflow: hidden; }
+#xp-badge i { display: block; height: 100%; background: linear-gradient(90deg, #7dff9e, #c6ff4a); transform-origin: left center; transform: scaleX(0); }
+/* 기지 파괴 모드에는 점령지역(A·B·C)이 없음 */
+body.base-mode #zone-pips { display: none; }
+/* 타격감: 내가 맞으면 화면 가장자리가 빨갛게 번쩍 */
+#hurt-flash { position: absolute; inset: 0; pointer-events: none; opacity: 0;
+  box-shadow: inset 0 0 90px 20px rgba(255, 50, 80, 0.75); }
+#hurt-flash.on { animation: hurt-flash 0.35s ease-out; }
+@keyframes hurt-flash { 0% { opacity: var(--k, 0.6); } 100% { opacity: 0; } }

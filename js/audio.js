@@ -76,7 +76,9 @@ const AudioManager = (function () {
     win: 'victory', lose: 'defeat', blast: 'skill-blaster', blink: 'skill-speeder',
   };
   // 같은 소리를 이 간격(초)보다 자주 내지 않음 / 동시에 최대 몇 개까지
-  const GAP = { hurt: 0.08, hit: 0.045, 'hit-ult': 0.06, score: 0.15, 'capture-progress': 0.9, 'ammo-reload': 0.06,
+  const GAP = { 'missile-hit': 0.05, 'bomb-pop': 0.06, 'kill-confirm': 0.2, 'impact-blaster': 0.05, 'impact-guardian': 0.05, 'impact-medic': 0.04,
+    'impact-speeder': 0.04, 'impact-engineer': 0.05, 'impact-frost': 0.05, 'impact-magnet': 0.05, 'impact-bomber': 0.05, 'impact-ranger': 0.05,
+    'fire-punch': 0.04, hurt: 0.08, hit: 0.045, 'hit-ult': 0.06, score: 0.15, 'capture-progress': 0.9, 'ammo-reload': 0.06,
     'ui-click': 0.03, key: 0.02, 'skill-blaster': 0.1, tick: 0.3, countdown: 0.3, 'zone-enter': 0.6, block: 0.05,
     'bush-in': 0.4, 'bush-out': 0.4, 'ultimate-ready': 1.0 };
   const MAX_VOICES = { default: 3, 'ui-click': 2, key: 2, 'ammo-reload': 2, 'capture-progress': 1 };
@@ -487,6 +489,23 @@ const AudioManager = (function () {
 
   // 파일이 없을 때 대신 쓰는 짧은 효과음 (직접 만든 소리). o.gain = 음량 배수
   const SYNTH = {
+    // ---------- 타격감 (교실 피드백) ----------
+    // 내 공격이 맞았을 때 캐릭터마다 다른 「맞는 소리」를 겹쳐서 — 파일 없이 바로 만든 소리
+    'impact-blaster': (o) => { tone({ type: 'sine', f0: 190, f1: 55, dur: 0.16, vol: 0.4, gain: o.gain }); noise({ filter: 'lowpass', f0: 3200, f1: 500, dur: 0.1, vol: 0.18, gain: o.gain }); },
+    'impact-guardian': (o) => { tone({ type: 'triangle', f0: 520, f1: 380, dur: 0.18, vol: 0.14, gain: o.gain }); tone({ type: 'square', f0: 1300, f1: 900, dur: 0.07, vol: 0.05, gain: o.gain }); tone({ type: 'sine', f0: 150, f1: 70, dur: 0.14, vol: 0.3, gain: o.gain }); },
+    'impact-medic': (o) => { tone({ type: 'sine', f0: 1500, f1: 700, dur: 0.07, vol: 0.12, gain: o.gain }); noise({ filter: 'highpass', f0: 3500, dur: 0.04, vol: 0.06, gain: o.gain }); },
+    'impact-speeder': (o) => { noise({ filter: 'highpass', f0: 2500, dur: 0.05, vol: 0.14, gain: o.gain }); tone({ type: 'square', f0: 900, f1: 300, dur: 0.06, vol: 0.06, gain: o.gain }); },
+    'impact-engineer': (o) => { tone({ type: 'square', f0: 700, f1: 420, dur: 0.09, vol: 0.06, gain: o.gain }); tone({ type: 'sine', f0: 160, f1: 60, dur: 0.2, vol: 0.32, gain: o.gain }); noise({ filter: 'lowpass', f0: 2000, f1: 300, dur: 0.15, vol: 0.14, gain: o.gain }); },
+    'impact-frost': (o) => { noise({ filter: 'bandpass', f0: 7000, f1: 3500, dur: 0.12, vol: 0.14, q: 6, gain: o.gain }); tone({ type: 'triangle', f0: 2600, f1: 1800, dur: 0.09, vol: 0.07, gain: o.gain }); tone({ type: 'sine', f0: 170, f1: 80, dur: 0.1, vol: 0.2, gain: o.gain }); },
+    'impact-magnet': (o) => { tone({ type: 'sawtooth', f0: 220, f1: 110, dur: 0.14, vol: 0.08, gain: o.gain }); tone({ type: 'square', f0: 60, f1: 45, dur: 0.14, vol: 0.06, gain: o.gain }); tone({ type: 'sine', f0: 180, f1: 70, dur: 0.12, vol: 0.26, gain: o.gain }); },
+    'impact-bomber': (o) => { tone({ type: 'sine', f0: 150, f1: 45, dur: 0.22, vol: 0.42, gain: o.gain }); noise({ filter: 'lowpass', f0: 2500, f1: 200, dur: 0.22, vol: 0.24, gain: o.gain }); },
+    'impact-ranger': (o) => { noise({ filter: 'highpass', f0: 4000, dur: 0.03, vol: 0.2, gain: o.gain }); tone({ type: 'sine', f0: 2200, f1: 1600, dur: 0.12, vol: 0.08, delay: 0.02, gain: o.gain }); tone({ type: 'sine', f0: 200, f1: 70, dur: 0.12, vol: 0.26, gain: o.gain }); },
+    // 봄버 미니 폭탄이 터짐
+    'bomb-pop': (o) => { tone({ type: 'sine', f0: 170, f1: 40, dur: 0.3, vol: 0.4, gain: o.gain }); noise({ filter: 'lowpass', f0: 3000, f1: 150, dur: 0.3, vol: 0.26, gain: o.gain }); },
+    // 내가 상대를 쓰러뜨림 (딩!)
+    'kill-confirm': (o) => { melody([[N.E6, 0, 0.12], [N.B5, 0.07, 0.25]], 'triangle', 0.16, o.gain); tone({ type: 'sine', f0: 120, f1: 50, dur: 0.25, vol: 0.3, gain: o.gain }); },
+    // 쏠 때 몸에 오는 짧은 "펑" (블래스터·봄버·엔지니어처럼 무거운 공격)
+    'fire-punch': (o) => { tone({ type: 'sine', f0: 140, f1: 50, dur: 0.11, vol: 0.28, gain: o.gain }); },
     'ui-click': (o) => tone({ type: 'sine', f0: 700, f1: 900, dur: 0.06, vol: 0.12, gain: o.gain }),
     key: (o) => tone({ type: 'sine', f0: 820, dur: 0.045, vol: 0.08, gain: o.gain }),
     'character-select': (o) => melody([[N.G5, 0, 0.08], [N.C6, 0.06, 0.14]], 'triangle', 0.16, o.gain),
@@ -526,14 +545,17 @@ const AudioManager = (function () {
     'ultimate-speeder': (o) => { tone({ type: 'sawtooth', f0: 200, f1: 1600, dur: 0.35, vol: 0.07, gain: o.gain }); noise({ filter: 'bandpass', f0: 800, f1: 6000, dur: 0.45, vol: 0.18, q: 1.5, gain: o.gain }); },
     'ultimate-engineer': (o) => { [0, 0.08, 0.16].forEach((d, i) => tone({ type: 'square', f0: 330 + i * 110, dur: 0.05, vol: 0.06, delay: d, gain: o.gain })); tone({ type: 'sawtooth', f0: 90, f1: 180, dur: 0.5, vol: 0.06, delay: 0.24, gain: o.gain }); },
     // 새 캐릭터 (매그넷 · 봄버 · 레인저) — 파일 없이 바로 만든 소리
-    'attack-magnet': (o) => { tone({ type: 'sine', f0: 520, f1: 260, dur: 0.16, vol: 0.14, gain: o.gain }); tone({ type: 'square', f0: 120, dur: 0.08, vol: 0.04, gain: o.gain }); },
+    // 전자파: 지지직 (톱니파 웅 + 좁은 잡음)
+    'attack-magnet': (o) => { tone({ type: 'sawtooth', f0: 180, f1: 90, dur: 0.22, vol: 0.09, gain: o.gain }); noise({ filter: 'bandpass', f0: 2600, f1: 900, dur: 0.22, vol: 0.12, q: 5, gain: o.gain }); tone({ type: 'square', f0: 640, f1: 320, dur: 0.08, vol: 0.04, gain: o.gain }); },
     'attack-bomber': (o) => { tone({ type: 'sine', f0: 260, f1: 120, dur: 0.18, vol: 0.2, gain: o.gain }); noise({ filter: 'lowpass', f0: 1200, f1: 300, dur: 0.12, vol: 0.08, gain: o.gain }); },
     'attack-ranger': (o) => { tone({ type: 'sawtooth', f0: 2400, f1: 600, dur: 0.09, vol: 0.06, gain: o.gain }); noise({ filter: 'highpass', f0: 3000, dur: 0.06, vol: 0.06, gain: o.gain }); },
     'skill-magnet': (o) => { tone({ type: 'sine', f0: 900, f1: 200, dur: 0.45, vol: 0.18, gain: o.gain }); tone({ type: 'square', f0: 60, f1: 90, dur: 0.4, vol: 0.05, gain: o.gain }); },
     'skill-bomber': (o) => { tone({ type: 'square', f0: 660, dur: 0.05, vol: 0.05, gain: o.gain }); tone({ type: 'square', f0: 990, dur: 0.05, vol: 0.05, delay: 0.09, gain: o.gain }); tone({ type: 'sine', f0: 300, f1: 200, dur: 0.15, vol: 0.12, delay: 0.16, gain: o.gain }); },
     'skill-ranger': (o) => { tone({ type: 'sine', f0: 1200, f1: 1600, dur: 0.12, vol: 0.1, gain: o.gain }); tone({ type: 'sine', f0: 1200, f1: 1600, dur: 0.12, vol: 0.07, delay: 0.25, gain: o.gain }); tone({ type: 'sine', f0: 1200, f1: 1600, dur: 0.12, vol: 0.05, delay: 0.5, gain: o.gain }); },
     'ultimate-magnet': (o) => { tone({ type: 'sawtooth', f0: 60, f1: 30, dur: 1.2, vol: 0.12, attack: 0.3, gain: o.gain }); noise({ filter: 'bandpass', f0: 3000, f1: 300, dur: 1.2, vol: 0.12, q: 3, gain: o.gain }); },
-    'ultimate-bomber': (o) => { [0, 0.15, 0.3, 0.45, 0.6].forEach((d) => { tone({ type: 'sine', f0: 150, f1: 45, dur: 0.3, vol: 0.3, delay: d + 0.5, gain: o.gain }); noise({ filter: 'lowpass', f0: 1500, f1: 150, dur: 0.3, vol: 0.18, delay: d + 0.5, gain: o.gain }); }); tone({ type: 'sine', f0: 1400, f1: 500, dur: 0.5, vol: 0.06, gain: o.gain }); },
+    // 미사일 폭격: 발사음(슉) + 날아오는 휘파람 소리 (꽂히는 소리는 missile-hit 가 하나씩)
+    'ultimate-bomber': (o) => { noise({ filter: 'bandpass', f0: 600, f1: 3000, dur: 0.35, vol: 0.2, q: 1.5, gain: o.gain }); tone({ type: 'sine', f0: 2200, f1: 700, dur: 0.85, vol: 0.07, delay: 0.1, gain: o.gain }); },
+    'missile-hit': (o) => { tone({ type: 'sine', f0: 160, f1: 38, dur: 0.38, vol: 0.45, gain: o.gain }); noise({ filter: 'lowpass', f0: 3500, f1: 120, dur: 0.35, vol: 0.3, gain: o.gain }); tone({ type: 'square', f0: 90, f1: 50, dur: 0.12, vol: 0.06, gain: o.gain }); },
     'ultimate-ranger': (o) => { tone({ type: 'sine', f0: 300, f1: 1800, dur: 0.6, vol: 0.08, attack: 0.4, gain: o.gain }); tone({ type: 'sawtooth', f0: 1800, f1: 200, dur: 0.4, vol: 0.12, delay: 0.62, gain: o.gain }); noise({ filter: 'highpass', f0: 2000, dur: 0.35, vol: 0.12, delay: 0.62, gain: o.gain }); },
     'ultimate-frost': (o) => { tone({ type: 'sine', f0: 200, f1: 70, dur: 0.5, vol: 0.35, gain: o.gain }); noise({ filter: 'highpass', f0: 3000, dur: 0.7, vol: 0.14, gain: o.gain }); melody([[N.E6, 0.1, 0.15], [N.B5, 0.18, 0.15], [N.E6, 0.26, 0.3]], 'triangle', 0.07, o.gain); },
     // 수학 문제

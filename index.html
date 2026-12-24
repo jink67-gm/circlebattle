@@ -229,6 +229,8 @@
 
     <!-- 아래 가운데: 내 캐릭터 + 체력 ♥ + 탄약 ● ● ● + 에너지 ⚡ (새 STEP 3: 아이콘 + 숫자 + 막대) -->
     <div id="hud-bottom">
+      <!-- 기지 파괴 모드: 캐릭터 레벨 + 경험치 -->
+      <div id="xp-badge" hidden><b id="xp-lv">Lv 1</b><span class="xp-track"><i id="xp-fill"></i></span></div>
       <div id="hp-bar" aria-label="체력">
         <canvas id="hud-portrait" width="40" height="40"></canvas>
         <span class="hp-icon" aria-hidden="true">♥</span>
@@ -466,6 +468,7 @@
   <script src="js/questions.js"></script>
   <script src="js/mission.js"></script>
   <script src="js/task.js"></script>
+  <script src="js/base.js"></script>
   <script src="js/room.js"></script>
   <script src="js/network.js"></script>
   <script src="js/sync.js"></script>

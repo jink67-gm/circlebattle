@@ -178,7 +178,7 @@ const SkillFx = (function () {
       case 'pull': areaPull(c, a, time, lv); break;
       case 'mine': areaMine(c, a, time, lv, false); break;
       case 'radar': areaRadar(c, a, time, lv); break;
-      case 'blast': areaBlast(c, a, time, lv); break;
+      case 'blast': if (a.charId === 'bomber') areaMissile(c, a, time, lv); else areaBlast(c, a, time, lv); break;
       case 'shield': areaWall(c, a, time, lv, team); break;
       case 'heal': areaHeal(c, a, time, lv); break;
       case 'slow': areaSlow(c, a, time, lv); break;
@@ -405,6 +405,71 @@ const SkillFx = (function () {
     c.lineWidth = 0.06;
     c.beginPath(); c.moveTo(a.x, a.y); c.lineTo(a.x + Math.cos(ang) * a.r, a.y + Math.sin(ang) * a.r); c.stroke();
     timeArc(c, a, H.hexAlpha(col, 0.8));
+  }
+
+  // ---------------- 봄버 미사일 폭격 ----------------
+  //  바닥: 떨어질 자리 표시(빨간 원·조준선·깜빡임) + 점점 커지는 그림자
+  //  하늘: 미사일이 비스듬히 위에서 날아와 꽂힘 (불꽃 꼬리 + 연기)
+  function areaMissile(c, a, time, lv) {
+    const k = Math.max(0, Math.min(1, a.age / a.duration));
+    const col = lv >= 3 ? GOLD : '#ffa63d';
+    // 떨어질 자리
+    const blink = 0.55 + 0.45 * Math.sin(time * (12 + k * 30));
+    c.fillStyle = 'rgba(255, 70, 60,' + (0.08 + k * 0.22) + ')';
+    c.beginPath(); c.arc(a.x, a.y, a.r, 0, TAU); c.fill();
+    c.strokeStyle = 'rgba(255, 90, 79,' + blink + ')';
+    c.lineWidth = 0.1;
+    c.setLineDash([0.35, 0.22]);
+    c.lineDashOffset = -time * 2;
+    c.beginPath(); c.arc(a.x, a.y, a.r, 0, TAU); c.stroke();
+    c.setLineDash([]);
+    c.strokeStyle = H.hexAlpha('#ffffff', 0.5 + 0.4 * k);
+    c.lineWidth = 0.06;
+    const s = 0.55;
+    c.beginPath();
+    c.moveTo(a.x - s, a.y); c.lineTo(a.x + s, a.y); c.moveTo(a.x, a.y - s); c.lineTo(a.x, a.y + s);
+    c.stroke();
+    c.beginPath(); c.arc(a.x, a.y, Math.max(0.1, a.r * (1 - k)), 0, TAU); c.stroke();
+    // 그림자 (미사일이 가까워질수록 진하고 작게)
+    c.fillStyle = 'rgba(0, 0, 0,' + (0.15 + 0.35 * k) + ')';
+    c.beginPath(); c.ellipse(a.x, a.y, 0.25 + (1 - k) * 0.8, 0.12 + (1 - k) * 0.35, 0, 0, TAU); c.fill();
+    // 미사일: 위쪽 비스듬히(왼쪽 위 또는 오른쪽 위) 먼 곳에서 빨라지며 내려옴
+    const side = (seedOf(a.id) % 2) ? 1 : -1;
+    const e = k * k; // 점점 빨라짐
+    const sx = a.x - side * 7, sy = a.y - 16;
+    const mx = sx + (a.x - sx) * e, my = sy + (a.y - 0.2 - sy) * e;
+    const ang = Math.atan2(a.y - sy, a.x - sx);
+    // 연기 꼬리
+    if (!lite) {
+      for (let i = 1; i <= 6; i++) {
+        const t = Math.max(0, e - i * 0.05);
+        const px = sx + (a.x - sx) * t, py = sy + (a.y - 0.2 - sy) * t;
+        c.fillStyle = 'rgba(220, 215, 235,' + (0.38 - i * 0.05) + ')';
+        c.beginPath(); c.arc(px, py, 0.3 + i * 0.12, 0, TAU); c.fill();
+      }
+    }
+    c.save();
+    c.translate(mx, my);
+    c.rotate(ang);
+    c.scale(1.9, 1.9); // 멀리서도 잘 보이게 크게
+    // 불꽃
+    const fl = 0.55 + 0.25 * Math.sin(time * 40);
+    c.fillStyle = '#ffd84d';
+    c.beginPath(); c.moveTo(-0.45, -0.14); c.lineTo(-0.45 - fl, 0); c.lineTo(-0.45, 0.14); c.closePath(); c.fill();
+    c.fillStyle = '#ff5a4f';
+    c.beginPath(); c.moveTo(-0.45, -0.08); c.lineTo(-0.45 - fl * 0.6, 0); c.lineTo(-0.45, 0.08); c.closePath(); c.fill();
+    // 몸통 + 날개 + 머리
+    c.fillStyle = '#3b2346';
+    c.beginPath(); c.moveTo(-0.4, -0.32); c.lineTo(-0.15, -0.14); c.lineTo(-0.15, 0.14); c.lineTo(-0.4, 0.32); c.closePath(); c.fill();
+    c.fillStyle = col;
+    c.strokeStyle = '#1a1433';
+    c.lineWidth = 0.05;
+    H.roundRect(c, -0.48, -0.15, 0.85, 0.3, 0.12); c.fill(); c.stroke();
+    c.fillStyle = '#e8ecff';
+    c.beginPath(); c.moveTo(0.35, -0.15); c.quadraticCurveTo(0.68, 0, 0.35, 0.15); c.closePath(); c.fill(); c.stroke();
+    c.fillStyle = '#ff5a4f';
+    c.fillRect(-0.05, -0.15, 0.08, 0.3);
+    c.restore();
   }
 
   // 벌집 무늬 (반지름마다 한 번 만들어 재사용)

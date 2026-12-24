@@ -117,6 +117,7 @@ const Game = (function () {
     setupSpecialControls();
     Mission.init();
     Task.init(); // 미션 모드 미니게임
+    BaseMode.setLevelHook(onCharLevel); // 기지 파괴 모드: 캐릭터 레벨 업
     setupMissionControls();
     Settings.init(); // STEP 18
     Results.init();  // STEP 19
@@ -198,8 +199,13 @@ const Game = (function () {
     document.getElementById('btn-results-view').hidden = true;
     state.viewMode = cfg.viewMode || 'play';
     Object.assign(state.settings, cfg.settings || {});
-    if (params.get('mode') === 'mission') state.settings.mode = 'mission'; // 시험용 주소 (?mode=mission)
-    UI.setMode(state.settings.mode);
+    if (['mission', 'base', 'math'].indexOf(params.get('mode')) !== -1) state.settings.mode = params.get('mode'); // 시험용 주소 (?mode=mission / base)
+    if (params.get('map')) state.settings.map = params.get('map');
+    if (params.get('term')) state.settings.baseTerminal = params.get('term');
+    // 맵: 기지 파괴 모드는 기지전 맵, 점령 모드는 교사가 고른 맵 (모든 기기가 같은 설정 → 같은 맵)
+    GameMap.use(isBaseMode() ? 'lanes' : (GameMap.MAP_NAMES[state.settings.map] ? state.settings.map : 'arena'));
+    document.body.classList.toggle('base-mode', isBaseMode());
+    UI.setMode(isBaseMode() ? (state.settings.baseTerminal === 'task' ? 'mission' : 'math') : state.settings.mode, isBaseMode());
 
     // 빠른 시험 (?quick=1): 1분 경기, 목표 10점, 5초마다 점수
     if (params.get('quick') === '1') {
@@ -233,7 +239,8 @@ const Game = (function () {
       state.players.push(p);
     });
     // 혼자 연습: 연습 상대와 테스트 도구
-    if (state.mode === 'practice') addPracticeDummies();
+    if (state.mode === 'practice') { if (isBaseMode()) addPracticeBots(); else addPracticeDummies(); }
+    BaseMode.start(state); // 기지 파괴 모드: 타워·코어·미니언·레벨 (아니면 꺼짐)
     document.body.classList.toggle('practice-mode', state.mode === 'practice' && !!state.localPlayer);
     document.body.classList.toggle('no-specials', !state.settings.specialsEnabled);
     Ultimate.setEnabled(state.settings.specialsEnabled); // 특수기 "사용 안 함"이면 궁극기도 없음
@@ -364,17 +371,22 @@ const Game = (function () {
     }
 
     // 탄 움직이기 + 충돌 → 일어난 사건 처리 (보호막이 탄을 막음)
-    const events = Projectiles.update(state.projectiles, dt, state.players, state.areas);
+    const events = Projectiles.update(state.projectiles, dt, allTargets(), state.areas);
     events.forEach(handleProjectileEvent);
 
-    // 특수기 원: 폭발, 회복, 둔화, 터렛
-    const sk = Skills.update(state, dt);
+    // 특수기 원: 폭발, 회복, 둔화, 터렛 (기지 파괴 모드: 미니언·타워도 맞음)
+    const sw = worldWithTargets();
+    const sk = Skills.update(sw, dt);
     state.areas = sk.areas;
     sk.events.forEach(handleSkillEvent);
     // 새 STEP 4: 메딕 회복 오라 (둘레 3m 우리 팀이 조금씩 회복)
     Skills.updateAuras(state.players, dt, (m, p, h) => { m.stats.healed += h; Ultimate.onHeal(m, p, h); });
     // 궁극기: 게이지(역할별 행동) + 궁극기 물체 (캐논·보호 영역·드론·냉기 영역)
-    Ultimate.update(state, dt, ultHooks);
+    const uw = worldWithTargets();
+    Ultimate.update(uw, dt, ultHooks);
+    if (uw !== state) state.ults = uw.ults;
+    // 기지 파괴 모드: 미니언·타워·코어·경험치
+    BaseMode.update(state, dt, baseHooks);
 
     // 체력바 애니메이션, 재충전 카운트다운, 재등장
     state.players.forEach((p) => {
@@ -498,16 +510,21 @@ const Game = (function () {
     state.time += dt;
 
     // 탄은 모양만 날아감 (벽 불꽃도 여기서). 맞힘·피해는 교사 기기가 알려 줌
-    Projectiles.update(state.projectiles, dt, state.players, state.areas).forEach((ev) => {
-      if (ev.type === 'wall') {
+    Projectiles.update(state.projectiles, dt, allTargets(), state.areas).forEach((ev) => {
+      if (ev.type === 'expire') {
+        burstLook(ev); // 봄버 폭탄이 끝까지 날아가 터지는 모습
+      } else if (ev.type === 'wall') {
         addEffect({ kind: 'spark', x: ev.x, y: ev.y, color: CHARACTERS[ev.charId].accent, life: 0.25 });
+        burstLook(ev);
       } else if (ev.type === 'boom') {
         shellBoom(ev); // 엔지니어 포격이 떨어짐 (모양·소리만)
       } else if (me && ev.ownerId === me.id) {
         if (ev.type === 'turretHit') addEffect({ kind: 'spark', x: ev.x, y: ev.y, color: CHARACTERS[ev.charId].accent, life: 0.25 });
         // STEP 17: 내 탄이 맞았을 때 바로 소리 (피해는 교사 기기가 정함)
-        AudioManager.playSFX(ev.type === 'hit' ? 'hit' : 'block');
+        if (ev.type === 'hit') hitFeel(ev.charId, ev.damage);
+        else AudioManager.playSFX('block');
       }
+      if (ev.type === 'hit') burstLook(ev); // 봄버 폭탄이 맞은 자리에서 펑 (누가 쐈든)
     });
     state.areas.forEach((a) => {
       a.age += dt;
@@ -518,6 +535,7 @@ const Game = (function () {
       }
     });
     Ultimate.clientTick(state, dt); // 궁극기 물체를 부드럽게 (판정은 교사 기기)
+    BaseMode.clientTick(dt);        // 기지 파괴 모드: 미니언을 부드럽게
     state.players.forEach((p) => {
       Player.updateTimers(p, dt);
       if (!p.alive) p.respawnTimer = Math.max(0, p.respawnTimer - dt); // "재충전 중… 3" 표시용
@@ -556,7 +574,8 @@ const Game = (function () {
       if (e.k === 'fx') {
         const fx = Sync.decodeEffect(e);
         addEffect(fx);
-        if (e.kd === 'blast') AudioManager.playSFX('skill-blaster'); // STEP 17
+        if (e.kd === 'blast') { AudioManager.playSFX('skill-blaster'); blastShake(fx.x, fx.y, 0.22); } // STEP 17 + 타격감
+        if (e.kd === 'debris' && fx.color === '#ffa63d') AudioManager.playSFX('missile-hit'); // 봄버 미사일이 꽂힘
         if (e.kd === 'ultCast') ultCastHeard(fx); // 궁극기 소리 (내가 쓴 것은 누를 때 이미 냄)
         if (e.kd === 'ultHit' && fx.pid && state.localPlayer && fx.pid === state.localPlayer.id) AudioManager.playSFX('hit-ult');
       }
@@ -584,6 +603,12 @@ const Game = (function () {
         const res = Net.toArray(v.res);
         endGame([null, 'SOLAR', 'LUNAR'][res[0]] || null, res[1]);
       }
+    },
+    // 기지 파괴 모드: 내 캐릭터 레벨 업 (교사 기기가 정함)
+    onMyLevel(p, lvl) {
+      const B = CONFIG.BASE;
+      const sk = B.SKILL_AT.indexOf(lvl);
+      charLevelToast(p, lvl, sk === -1 ? 0 : sk + 1);
     },
     onMyKnockout(p) {
       state.aim = null;
@@ -696,6 +721,17 @@ const Game = (function () {
 
   // ---------------- 미션 모드 (문제 없이) ----------------
   function isMissionMode() { return state.settings.mode === 'mission'; }
+  function isBaseMode() { return state.settings.mode === 'base'; }
+  // 터미널에서 미니게임을 하는지 (미션 모드, 또는 기지 파괴 모드의 「미니게임」 터미널)
+  function taskTerminal() { return isMissionMode() || (isBaseMode() && state.settings.baseTerminal === 'task'); }
+  // 탄·스킬·궁극기가 맞힐 수 있는 모든 상대 (기지 파괴 모드는 타워·미니언도)
+  function allTargets() { return BaseMode.on() ? state.players.concat(BaseMode.targets()) : state.players; }
+  function worldWithTargets() {
+    if (!BaseMode.on()) return state;
+    const w = Object.create(state);
+    w.players = allTargets();
+    return w;
+  }
   // 점령: 3초 버티면 문제 없이 바로 활성화 (혼자·교사 기기)
   function autoActivateZones() {
     state.players.forEach((p) => {
@@ -857,7 +893,7 @@ const Game = (function () {
 
   function saveRecords(winner, reason) {
     const records = state.players.map(Results.recordOf);
-    if (isMissionMode()) return records; // 미션 모드: 수학 문제가 없으므로 학습 결과에 남기지 않음
+    if (taskTerminal()) return records; // 미션 모드·미니게임 터미널: 수학 문제가 없으므로 학습 결과에 남기지 않음
     const room = typeof Lobby !== 'undefined' && Lobby.room();
     Results.saveMatch({
       id: state.matchId, room: room && room.code ? room.code : '', winner, reason,
@@ -869,7 +905,7 @@ const Game = (function () {
 
   function showRecords() {
     const r = state.result;
-    Results.setMode(state.settings.mode);
+    Results.setMode(taskTerminal() ? 'mission' : 'math', isBaseMode());
     let records = null;
     if (isTeacherDevice()) {
       records = saveRecords(r.winner, r.reason);
@@ -974,6 +1010,10 @@ const Game = (function () {
     if (now.me && prev.me) {
       if (now.me.alive && prev.me.alive && now.me.hp < prev.me.hp) {
         AudioManager.playSFX('hurt');
+        // 타격감: 내가 맞으면 화면이 흔들림 (많이 맞을수록 크게)
+        const lost = prev.me.hp - now.me.hp;
+        Renderer.shake(lost >= 40 ? 0.35 : lost >= 20 ? 0.2 : 0.12, lost >= 40 ? 0.35 : 0.2);
+        UI.hurtFlash(lost >= 40 ? 1 : lost >= 20 ? 0.7 : 0.45);
         if (me.inMission) { Mission.hurt(); Task.hurt(); } // 수정 STEP 4: 터미널 문제 중 공격받음 → 창이 빨갛게 흔들림
       }
       if (prev.me.alive && !now.me.alive) AudioManager.playSFX('knockout');
@@ -1040,6 +1080,7 @@ const Game = (function () {
 
   // ---------------- 시간 종료 · 연장전 · 경기 끝 ----------------
   function onTimeUp() {
+    if (BaseMode.on()) { const w = BaseMode.timeWinner(state.score); endGame(w.team, w.reason); return; }
     const s = state.score.SOLAR, l = state.score.LUNAR;
     if (state.phase === 'playing' && s === l) {
       startOvertime();
@@ -1114,7 +1155,7 @@ const Game = (function () {
 
   // 수정 STEP 4: 터미널 문제 중 체력 0 → 도전 취소 (보상 없음), 재등장 뒤 다시 터미널로
   function missionCancelledToast() {
-    if (isMissionMode()) UI.showToast('미션 취소 · 에너지 충전 중', '다시 나타나면 터미널에서 다시 도전해요', '#ff9db0', 3500);
+    if (taskTerminal()) UI.showToast('미션 취소 · 에너지 충전 중', '다시 나타나면 터미널에서 다시 도전해요', '#ff9db0', 3500);
     else UI.showToast('문제 도전 취소 · 에너지 충전 중', '다시 나타나면 터미널에서 같은 문제에 다시 도전해요', '#ff9db0', 3500);
   }
 
@@ -1132,8 +1173,20 @@ const Game = (function () {
 
   // ---------------- 탄 사건 처리 ----------------
   function findPlayer(id) {
-    return state.players.find((p) => p.id === id);
+    return state.players.find((p) => p.id === id) || BaseMode.find(id) || undefined;
   }
+
+  // 기지 파괴 모드에서 base.js 가 게임에 부탁하는 일
+  const baseHooks = {
+    damagePlayer: (t, dmg, color) => applyDamage(t, dmg, null, t.x, t.y - 0.3, color, 'base'),
+    effect: (e) => addEffect(e),
+    uiAll: (fn, ...args) => uiAll(fn, ...args),
+    endGame: (team, reason) => endGame(team, reason),
+    hidden: (o, team) => Bushes.hiddenFrom(o, team, state.players, state.time),
+    get players() { return state.players; },
+    get time() { return state.time; },
+    get score() { return state.score; },
+  };
 
   // 엔지니어 포격이 떨어진 자리: 작은 폭발 (모든 기기가 스스로 그림 — local)
   function shellBoom(ev) {
@@ -1146,9 +1199,11 @@ const Game = (function () {
   function handleProjectileEvent(ev) {
     const color = CHARACTERS[ev.charId].accent;
     if (ev.type === 'boom') { shellBoom(ev); return; }
+    if (ev.type === 'expire') { burst(ev, null); return; } // 봄버 폭탄: 끝까지 날아가면 펑
     if (ev.type === 'wall') {
       // local: 벽 불꽃은 학생 기기도 스스로 그리므로 보내지 않음
       addEffect({ kind: 'spark', x: ev.x, y: ev.y, color, life: 0.25, local: true });
+      burst(ev, null);
       return;
     }
     if (ev.type === 'blocked') {
@@ -1165,10 +1220,35 @@ const Game = (function () {
       const owner = findPlayer(ev.ownerId);
       // 궁극기 게이지용: 무엇으로 맞혔는지 (기본 공격 / 터렛 / 엔지니어 드론)
       const src = ev.fromDrone ? 'drone' : ev.fromTurret ? 'turret' : 'basic';
-      const applied = applyDamage(target, ev.damage, owner, ev.x, ev.y, color, src);
+      // 레인저 원거리 저격: 멀리서 맞힐수록 피해 증가
+      let dmg = ev.damage;
+      const pas = !ev.fromTurret && CHARACTERS[ev.charId].passive;
+      let sniped = false;
+      if (pas && pas.maxBonus && ev.dist > pas.far) {
+        const k = Math.min(1, (ev.dist - pas.far) / Math.max(1, CHARACTERS[ev.charId].attack.range - pas.far));
+        dmg = Math.round(dmg * (1 + pas.maxBonus * k));
+        sniped = k >= 0.5;
+      }
+      const applied = applyDamage(target, dmg, owner, ev.x, ev.y, color, src);
+      if (applied && pas && pas.markSec && !target.pseudo && target.alive) {
+        // 「표적」: 부쉬에 숨어도 드러나고 받는 피해 증가 (보랏빛 고리)
+        Bushes.reveal(target, pas.markSec, state.time);
+        target.weakPct = Math.max(target.weakT > 0 ? target.weakPct || 0 : 0, pas.markPct);
+        target.weakT = Math.max(target.weakT || 0, pas.markSec);
+        target.weakBy = null;
+      }
+      if (applied && sniped) addEffect({ kind: 'dmg', x: target.x, y: target.y - (target.radius || 0.7) - 2.2, text: '저격!', color, life: 0.9, pid: target.pseudo ? undefined : target.id });
+      // 매그넷 자력 구체: 맞은 상대를 매그넷 쪽으로 살짝 끌어옴
+      const tug = !ev.fromTurret && CHARACTERS[ev.charId].attack.tug;
+      if (applied && tug && owner && !target.pseudo && target.alive) {
+        const dx = owner.x - target.x, dy = owner.y - target.y, d = Math.hypot(dx, dy);
+        const mv = Math.min(tug, d - 1.6);
+        if (mv > 0.1) knockPlayer(target, dx / d * mv, dy / d * mv, 0.2);
+      }
+      burst(ev, target); // 봄버 폭탄: 둘레도 펑
       // 기본 공격을 맞히면 +3⚡ (터렛 탄은 제외)
       if (applied && owner && !ev.fromTurret) Player.addEnergy(owner, CONFIG.ENERGY.ON_HIT);
-      if (applied && owner && owner.isLocal) AudioManager.playSFX('hit'); // STEP 17: 명중
+      if (applied && owner && owner.isLocal) hitFeel(ev.charId, dmg); // STEP 17: 명중 (+ 캐릭터별 맞는 소리 · 화면 살짝 흔들림)
       if (applied && ev.ambush) addEffect({ kind: 'dmg', x: target.x, y: target.y - target.radius - 2.2, text: '기습!', color: CHARACTERS[ev.charId].accent, life: 0.9, pid: target.id });
       // 새 STEP 3: 프로스트 얼음탄 — 맞은 상대가 잠깐 느려짐 (가디언 MAX 보호막 안이면 안 느려짐)
       const chill = !ev.fromTurret && CHARACTERS[ev.charId].attack.chill;
@@ -1177,6 +1257,37 @@ const Game = (function () {
         if (target.chillFactor === chill.factor) target.chillBy = ev.ownerId; // 궁극기 게이지: 프로스트가 느리게 함
       }
     }
+  }
+
+  // 폭발이 내 캐릭터 가까이에서 나면 화면이 흔들림 (가까울수록 크게)
+  function blastShake(x, y, amp) {
+    const me = state.localPlayer;
+    if (!me) return;
+    const d = Math.hypot(me.x - x, me.y - y);
+    if (d < 9) Renderer.shake(amp * (1 - d / 12), 0.25);
+  }
+
+  // ---------------- 봄버 미니 폭탄: 터지는 자리 둘레 피해 ----------------
+  //   모양(폭발 그림·소리)은 모든 기기가 스스로 (burstLook), 피해는 혼자·교사 기기만 (burst)
+  function burstLook(ev) {
+    const atk = !ev.fromTurret && CHARACTERS[ev.charId] && CHARACTERS[ev.charId].attack;
+    if (!atk || !atk.burst) return false;
+    addEffect({ kind: 'blast', x: ev.x, y: ev.y, r: atk.burst, color: CHARACTERS[ev.charId].accent, life: 0.4, lv: 1, local: true });
+    AudioManager.playSFX('bomb-pop', { vol: 0.8 });
+    if (state.localPlayer && Math.hypot(state.localPlayer.x - ev.x, state.localPlayer.y - ev.y) < 6) Renderer.shake(0.12, 0.25);
+    return true;
+  }
+  function burst(ev, primary) {
+    if (!burstLook(ev)) return;
+    const atk = CHARACTERS[ev.charId].attack;
+    const owner = findPlayer(ev.ownerId);
+    const dmg = Math.max(1, Math.round(atk.damage * (atk.splashPct || 0.6)));
+    allTargets().forEach((o) => {
+      if (o === primary || !o.alive || o.inCapQ || o.team === ev.team) return;
+      const d = Math.hypot(o.x - ev.x, o.y - ev.y) - (o.pseudo === 'struct' ? o.radius : (o.radius || 0.7) * 0.5);
+      if (d > atk.burst || Collision.lineBlocked(ev.x, ev.y, o.x, o.y)) return;
+      applyDamage(o, dmg, owner, o.x, o.y, CHARACTERS[ev.charId].accent, 'basic');
+    });
   }
 
   // 보호막이 공격을 막았을 때: 보호막 물결 + 가디언의 지원 기록
@@ -1220,7 +1331,7 @@ const Game = (function () {
   // 새 STEP 3: 블래스터 폭발에 밀려남
   //   이 기기에서 움직이는 캐릭터(선생님·봇·연습 상대)는 바로, 학생 기기 캐릭터는 그 기기에 알려서 밀어냄
   function knockPlayer(p, dx, dy, T, self) {
-    if (!p || !p.alive || p.inCapQ) return;
+    if (!p || !p.alive || p.inCapQ || p.pseudo) return; // 타워·미니언은 밀리지 않음
     // 궁극기: 가디언 「절대 수호」 안이면 거의 밀려나지 않음
     const km = Ultimate.knockMult(p, state);
     if (km < 1) { dx *= km; dy *= km; }
@@ -1236,7 +1347,11 @@ const Game = (function () {
     if (ev.type === 'blast') {
       // 새 STEP 3: 충격파 — LEVEL 이 높을수록 크고 화려하게 (lv)
       addEffect({ kind: 'blast', x: ev.x, y: ev.y, r: ev.r, color: CONFIG.TEAMS[ev.team].color, life: 0.5 + (ev.level || 1) * 0.1, lv: ev.level || 1 });
-      AudioManager.playSFX('skill-blaster'); // STEP 17
+      if (ev.charId === 'bomber') { // 미사일이 꽂힘: 흙먼지 + 쾅
+        addEffect({ kind: 'debris', x: ev.x, y: ev.y, color: '#ffa63d', life: 0.6 });
+        AudioManager.playSFX('missile-hit');
+      } else AudioManager.playSFX('skill-blaster'); // STEP 17
+      blastShake(ev.x, ev.y, ev.charId === 'bomber' ? 0.3 : 0.2);
     } else if (ev.type === 'damage') {
       const target = findPlayer(ev.targetId);
       // 봄버 융단 폭격은 스킬 원(폭발)을 쓰지만 궁극기 피해로 셈 (궁극기로 궁극기를 채우지 않음)
@@ -1245,7 +1360,7 @@ const Game = (function () {
       onShieldBlock(ev.areaId, ev.x, ev.y, ev.damage);
     } else if (ev.type === 'knockback') {
       const t = findPlayer(ev.targetId);
-      knockPlayer(t, ev.dx, ev.dy);
+      knockPlayer(t, ev.dx, ev.dy, ev.t);
       if (ev.pull && t && t.alive) Ultimate.onPull(findPlayer(ev.ownerId), ev.pull); // 매그넷: 실제로 끌어당긴 거리
     } else if (ev.type === 'turretHit') {
       damageTurret(ev.areaId, ev.damage, ev.x, ev.y, CHARACTERS[ev.charId].accent, findPlayer(ev.ownerId));
@@ -1379,6 +1494,7 @@ const Game = (function () {
   }
 
   function showLocked() {
+    if (isBaseMode()) { UI.showToast('🔒 스킬 잠금', '캐릭터 레벨 ' + CONFIG.BASE.SKILL_AT[0] + '이 되면 해금! 미니언·상대를 쓰러뜨려 경험치를 모아요', '#ffd84d'); return; }
     UI.showToast('🔒 스킬 잠금', isMissionMode() ? '에너지 터미널에서 미션을 성공하면 LEVEL 1 해금!' : '에너지 터미널에서 수학 문제를 맞히면 LEVEL 1 해금!', '#ffd84d');
   }
 
@@ -1474,6 +1590,11 @@ const Game = (function () {
       const x1 = p.x + Math.cos(angle) * st.range, y1 = p.y + Math.sin(angle) * st.range;
       const t = st.pierceWalls ? null : Collision.segmentHitsSolid(p.x, p.y, x1, y1, Math.min(0.3, st.width * 0.4));
       pv.endDist = t === null ? st.range : Math.max(0.5, t * st.range);
+      if (st.pierceWalls) { // 레인저 레일건: 벽을 뚫고 맵 끝까지
+        const ex = Math.cos(angle), ey = Math.sin(angle);
+        const lim = (o, d, max) => (d > 1e-6 ? (max - o) / d : d < -1e-6 ? -o / d : Infinity);
+        pv.endDist = pv.range = Math.max(0.5, Math.min(st.range, lim(p.x, ex, GameMap.width), lim(p.y, ey, GameMap.height)));
+      }
     } else if (p.charId === 'bomber') {
       // 융단 폭격: 폭탄이 떨어질 띠 (벽 너머에도 떨어짐)
       pv.range = 1.8 + (st.count - 1) * st.spacing + st.r;
@@ -1508,7 +1629,8 @@ const Game = (function () {
   function showUltWhy(p, why) {
     const w = ULT_WHY[why];
     if (!w) return;
-    const line = why === 'charging' ? w[1] + ' (지금 ' + Math.floor(Ultimate.gauge(p)) + '%)' : w[1];
+    let line = why === 'charging' ? w[1] + ' (지금 ' + Math.floor(Ultimate.gauge(p)) + '%)' : w[1];
+    if (why === 'locked' && isBaseMode()) line = '캐릭터 레벨 ' + CONFIG.BASE.SKILL_AT[1] + '이 되면 궁극기 해금!';
     UI.showToast(w[0], line, why === 'locked' ? '#ffd84d' : '#c49bff');
     UI.flashUlt();
   }
@@ -1582,12 +1704,12 @@ const Game = (function () {
   function openMission() {
     const me = state.localPlayer;
     if (missionStatus(me) !== 'ready') return;
-    if (isMissionMode()) { openTask(me); return; }
+    if (taskTerminal()) { openTask(me); return; }
     // 문제은행의 문제를 복사해서 사용 (틀린 횟수 등을 적어도 원본은 그대로)
     // 수정 STEP 4: 아직 스킬을 키울 수 있으면 35%는 내 캐릭터 스킬 범위와 연결된 문제 (나머지는 여러 유형)
     let q = me.pendingQuestion;
     if (!q) {
-      const canGrow = state.settings.specialsEnabled && Skills.levelOf(me) < SKILL_LEVEL_MAX;
+      const canGrow = !isBaseMode() && state.settings.specialsEnabled && Skills.levelOf(me) < SKILL_LEVEL_MAX;
       // 교실 피드백(같은 문제 반복): 스킬 문제는 캐릭터·레벨마다 숫자가 정해져 있어 35%만
       const sq = canGrow && Math.random() < 0.35 ? Questions.skillQuestion(me, state) : null;
       q = { ...(sq || Questions.pick(me, state)) };
@@ -1637,7 +1759,8 @@ const Game = (function () {
   // 수정 STEP 4: 문제 창 위쪽 안내 / 정답일 때 보여줄 글
   function missionGoalText(me) {
     const lv = Skills.levelOf(me);
-    const ok = isMissionMode() ? '성공하면 ' : '정답이면 ';
+    const ok = taskTerminal() ? '성공하면 ' : '정답이면 ';
+    if (isBaseMode()) return ok + '경험치 +' + CONFIG.BASE.XP.TERMINAL + ' · 체력 가득 · 무적 아님! 공격을 조심하세요';
     if (boostMode(me)) return ok + 'TEAM BOOST! 우리 팀 전체에 도움 · 무적 아님! 공격을 조심하세요';
     // 궁극기: LEVEL 1 고유 스킬 → LEVEL 2 궁극기 해금 → LEVEL 3 MAX 스킬·궁극기 강화
     const what = lv === 0 ? 'LEVEL 1 · 고유 스킬 해금' : lv + 1 === ULT_UNLOCK_LEVEL ? 'LEVEL 2 · 궁극기 해금'
@@ -1681,7 +1804,7 @@ const Game = (function () {
         qa: q.category === 'task' ? q.answerText : Questions.answerText(q) }, out.energy);
     }
     const gained = me.energy - before;
-    const energyText = '⚡ +' + out.energy + (gained < out.energy ? ' (최대 ' + E.MAX + ')' : '') +
+    const energyText = (out.xp ? 'XP +' + out.xp + ' · ' : '') + '⚡ +' + out.energy + (gained < out.energy ? ' (최대 ' + E.MAX + ')' : '') +
       (result.correct ? ' · ♥ 가득 · 빨리 달리기' : ''); // 새 STEP 4
     if (result.correct && out.levelUp) {
       const sp = Skills.spec(me.charId);
@@ -1700,7 +1823,7 @@ const Game = (function () {
       UI.showToast((result.hintShown ? '힌트로 해결! ' : '미션 성공! ') + energyText, result.question.explanation || '', '#4ff0c0', 3000);
       addEffect({ kind: 'spawn', x: me.x, y: me.y, color: '#ffd84d', life: 0.6, pid: me.id });
     } else {
-      UI.showToast((isMissionMode() ? '아쉬워요! 다음엔 성공할 수 있어요! ' : '다음엔 맞힐 수 있어요! ') + energyText, result.question.explanation || '', '#9ee8ff', 3500);
+      UI.showToast((taskTerminal() ? '아쉬워요! 다음엔 성공할 수 있어요! ' : '다음엔 맞힐 수 있어요! ') + energyText, result.question.explanation || '', '#9ee8ff', 3500);
     }
   }
 
@@ -1723,6 +1846,12 @@ const Game = (function () {
       me.dashTimer = Math.max(me.dashTimer || 0, CONFIG.MISSION.CORRECT_SPRINT_SEC);
     }
     let levelUp = 0, boostId = null;
+    if (isBaseMode()) {
+      // 기지 파괴 모드: 스킬 레벨 대신 경험치 (레벨은 경험치로 오름)
+      if (state.netRole !== 'client') BaseMode.addXp(me, result.correct ? CONFIG.BASE.XP.TERMINAL : CONFIG.BASE.XP.TERMINAL_TRY);
+      entry.energy = energy;
+      return { energy, levelUp: 0, boostId: null, xp: result.correct ? CONFIG.BASE.XP.TERMINAL : CONFIG.BASE.XP.TERMINAL_TRY };
+    }
     if (result.correct && !boostMode(me)) {
       me.skillLevel = Skills.levelOf(me) + 1;
       levelUp = me.skillLevel;
@@ -1746,6 +1875,7 @@ const Game = (function () {
   // ---------------- 수정 STEP 5: TEAM BOOST ----------------
   // 스킬 MAX(또는 특수기 사용 안 함)이면 터미널 정답이 TEAM BOOST가 됨
   function boostMode(p) {
+    if (isBaseMode()) return false; // 기지 파괴 모드: 터미널은 경험치
     return !state.settings.specialsEnabled || Skills.levelOf(p) >= SKILL_LEVEL_MAX;
   }
   function tickBoostCd(dt) {
@@ -1848,6 +1978,27 @@ const Game = (function () {
       color, life: max ? 1.8 : 1.3 });
   }
 
+  // ---------------- 기지 파괴 모드: 캐릭터 레벨 업 ----------------
+  function onCharLevel(p, lvl, skillUp) {
+    if (skillUp) onLevelUp(p, skillUp); // 스킬 해금·강화 연출 (빛 기둥)
+    else {
+      const color = CHARACTERS[p.charId].accent;
+      addEffect({ kind: 'levelUp', x: p.x, y: p.y, color, life: 0.9, pid: p.id });
+      addEffect({ kind: 'dmg', x: p.x, y: p.y - p.radius - 1.6, pid: p.id, text: 'LV ' + lvl + '!', color: '#c6ff4a', life: 1.2 });
+    }
+    if (p.isLocal) charLevelToast(p, lvl, skillUp);
+  }
+  function charLevelToast(p, lvl, skillUp) {
+    const B = CONFIG.BASE;
+    const what = skillUp === 1 ? ' · 고유 스킬 「' + Skills.spec(p.charId).name + '」 해금!'
+      : skillUp === ULT_UNLOCK_LEVEL ? ' · 궁극기 「' + Ultimate.def(p.charId).name + '」 해금!'
+      : skillUp === SKILL_LEVEL_MAX ? ' · 스킬·궁극기 MAX!' : '';
+    UI.showToast('LEVEL ' + lvl + what, '최대 체력 +' + Math.round(B.HP_PER_LV * 100) + '% · 주는 피해 +' + Math.round(B.DMG_PER_LV * 100) + '%' +
+      (lvl < B.LEVEL_MAX ? '' : ' · 최고 레벨!'), skillUp ? '#ffd84d' : '#c6ff4a', 2600);
+    if (!skillUp) AudioManager.playSFX('level-up', { vol: 0.7 });
+    else if (state.netRole === 'client') AudioManager.playSFX(skillUp === SKILL_LEVEL_MAX ? 'skill-max' : 'level-up');
+  }
+
   function setupMissionControls() {
     document.getElementById('btn-mission').addEventListener('click', openMission);
     document.getElementById('btn-capture').addEventListener('click', openCapture); // 수정 STEP 2
@@ -1887,6 +2038,7 @@ const Game = (function () {
    */
   function applyDamage(target, damage, owner, hx, hy, color, src) {
     if (!target.alive) return false;
+    if (target.pseudo) return BaseMode.damage(target, damage, owner, hx, hy, color, src, baseHooks); // 타워·미니언
     // 수정 STEP 2: 점령 문제를 푸는 동안은 무적 (탄은 이미 지나가므로 여기에 오는 일은 거의 없음)
     if (target.inCapQ) return false;
     Bushes.revealHit(target, state.time); // 새 STEP 2: 부쉬 안에서 맞으면 잠시 드러남
@@ -1898,6 +2050,9 @@ const Game = (function () {
         text: '보호', color: '#9ee8ff', life: 0.6 });
       return false;
     }
+    // 기지 파괴 모드: 레벨이 높을수록 주는 피해가 큼
+    if (owner && owner.dmgMult > 1) damage = Math.round(damage * owner.dmgMult);
+    BaseMode.noteHit(target, owner, state.time);
     // 궁극기: 가디언 「절대 수호」 안의 우리 팀은 받는 피해가 크게 줄어듦 (무적은 아님)
     const um = Ultimate.damageMult(target, state);
     if (um < 1) {
@@ -1941,6 +2096,8 @@ const Game = (function () {
     if (knockedOut) {
       if (owner) owner.stats.knockouts++;
       Ultimate.onKnockout(target, state.players, state.time); // 스피더: 함께 쓰러뜨림
+      BaseMode.onKnockout(target, owner, state.players, state.time); // 기지 파괴 모드: 경험치
+      if (owner && owner.isLocal) { AudioManager.playSFX('kill-confirm'); Renderer.shake(0.18, 0.2); } // 타격감: 쓰러뜨림!
       onKnockout(target);
     }
     return true;
@@ -1981,7 +2138,14 @@ const Game = (function () {
       // 새 STEP 4: 봇도 학생처럼 가끔 터미널에 다녀옴 (20초쯤 머묾, 보상은 없음)
       //   존에만 붙어 있으면 문제를 풀러 다녀오는 학생보다 강해짐 — 시험 경기 8판 모두 봇이 있는 팀이 이겼음
       if (ai.breakIn === undefined) ai.breakIn = 20 + Math.random() * 20;
-      if (ai.mode !== 'break') {
+      if (BaseMode.on()) {
+        // 기지 파괴 모드: 맡은 길에서 우리 미니언 맨 앞을 따라감 (1초마다 다시)
+        if (ai.retarget <= 0) {
+          ai.target = BaseMode.botGoal(p, state);
+          ai.retarget = 1;
+          ai.path = null; ai.lastD = undefined; ai.stuckN = 0;
+        }
+      } else if (ai.mode !== 'break') {
         ai.breakIn -= dt;
         if (ai.breakIn <= 0) {
           const ts = GameMap.terminals.filter((tm) => !tm.side || tm.side === p.team)
@@ -1999,7 +2163,7 @@ const Game = (function () {
       // 목표 존 고르기 (몇 초마다 다시). 수정 STEP 6: 봇은 점령 문제를 못 풀므로 도움이 되는 곳부터
       //   1) 팀원이 문제를 맞혀 활성화한 존 → 게이지 채우기 돕기  2) 상대가 들어온 우리 존 → 막기
       //   3) 우리 것이 아닌 존 → 상대 점령 막기
-      if (!ai.target || ai.retarget <= 0) {
+      if ((!ai.target || ai.retarget <= 0) && state.zones.length) {
         const zs = state.zones.filter((z) => !z.disabled);
         const foe = p.team === 'SOLAR' ? 'LUNAR' : 'SOLAR';
         const help = zs.filter((z) => z.active[p.team] && z.owner !== p.team);
@@ -2049,11 +2213,12 @@ const Game = (function () {
       // 사거리 안에서 가장 가까운, 벽에 가리지 않은 상대
       const range = CHARACTERS[p.charId].attack.range;
       let enemy = null, best = range;
-      state.players.forEach((o) => {
+      allTargets().forEach((o) => {
         if (o.team === p.team || !o.alive || o.inCapQ) return; // 점령 문제 중(무적)인 상대는 쏘지 않음
         if (Bushes.hiddenFrom(o, p.team, state.players, state.time)) return; // 새 STEP 2: 부쉬에 숨은 상대는 못 봄
         const od = Math.hypot(o.x - p.x, o.y - p.y);
-        if (od < best && !Collision.lineBlocked(p.x, p.y, o.x, o.y)) { enemy = o; best = od; }
+        const od2 = o.pseudo === 'struct' ? od - o.radius : o.pseudo ? od + 0.5 : od; // 미니언보다 캐릭터를 조금 먼저
+        if (od2 < best && !Collision.lineBlocked(p.x, p.y, o.x, o.y)) { enemy = o; best = od2; }
       });
       // 새 STEP 4: 봇은 교사 기기 안에 있어서 상대의 "지금" 자리를 바로 알고 쏨 → 학생보다 훨씬 잘 맞힘
       //   (시험 경기에서 봇 혼자 16번 쓰러뜨리고 2번만 쓰러짐). 학생 화면처럼 0.25초 전 자리를 보고 쏘게 함
@@ -2071,6 +2236,15 @@ const Game = (function () {
         Bushes.revealAttack(p, state.time);
         ai.fireWait = 0.7 + Math.random() * 0.8;           // 사람보다 느린 반응
       }
+    });
+  }
+
+  // 기지 파괴 모드 혼자 연습: 우리 팀 봇 2 + 상대 봇 3 (길을 따라 미니언과 함께 움직임)
+  function addPracticeBots() {
+    const picks = ['guardian', 'medic', 'blaster', 'engineer', 'frost'];
+    [['SOLAR', 0], ['SOLAR', 5], ['LUNAR', 0], ['LUNAR', 1], ['LUNAR', 2]].forEach(([team, slot], i) => {
+      state.players.push(Player.create({ id: 'pbot-' + i, nick: (team === 'SOLAR' ? '우리 봇 ' : '상대 봇 ') + (i + 1),
+        team, charId: picks[i], slot, kind: 'bot' }));
     });
   }
 
@@ -2173,6 +2347,12 @@ const Game = (function () {
       const d = Math.hypot(o.x - p.x, o.y - p.y);
       if (d < bestD) { best = o; bestD = d; }
     });
+    // 기지 파괴 모드: 사거리 안에 상대 캐릭터가 없으면 가까운 미니언·타워
+    if (!best && BaseMode.on()) BaseMode.targets().forEach((o) => {
+      if (o.team === p.team) return;
+      const d = Math.hypot(o.x - p.x, o.y - p.y) - (o.pseudo === 'struct' ? o.radius : 0);
+      if (d < bestD) { best = o; bestD = d; }
+    });
     return best;
   }
 
@@ -2207,6 +2387,17 @@ const Game = (function () {
       Sync.sendCommand(c);
     }
     AudioManager.playSFX('attack-' + p.charId); // 캐릭터마다 다른 공격음 (짧게, 연사해도 작게)
+    // 타격감: 무거운 공격은 쏠 때 "펑" + 화면이 아주 살짝
+    if (HEAVY[p.charId]) { AudioManager.playSFX('fire-punch', { vol: HEAVY[p.charId] }); Renderer.shake(0.05 * HEAVY[p.charId], 0.08); }
+  }
+  const HEAVY = { blaster: 0.8, bomber: 1, engineer: 0.7, ranger: 0.6, guardian: 0.5 };
+
+  // ---------------- 타격감: 내 공격이 맞았을 때 ----------------
+  //   기본 "명중" 소리 + 캐릭터마다 다른 맞는 소리 + 큰 피해면 화면이 살짝 흔들림
+  function hitFeel(charId, dmg) {
+    AudioManager.playSFX('hit');
+    AudioManager.playSFX('impact-' + charId, { vol: 0.9 });
+    Renderer.shake(dmg >= 20 ? 0.09 : 0.05, 0.1);
   }
 
   // ---------------- 테스트 도구 (혼자 연습 모드에서만) ----------------

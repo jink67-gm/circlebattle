@@ -361,31 +361,24 @@ const Skills = (function () {
         }
       }
 
-      // 매그넷 자석 끌어당김: 놓는 순간 원 안 상대를 가운데로 끌어당기고, 1초마다 절반만큼 다시 + 찌릿 피해
-      if (a.kind === 'pull') {
-        const pullIn = (dist, zap) => {
-          players.forEach((p) => {
-            if (!p.alive || p.inCapQ || p.team === a.team) return;
-            const dx = a.x - p.x, dy = a.y - p.y, d = Math.hypot(dx, dy);
-            if (d > a.r + 0.3) return;                                  // 원(조금 넉넉히) 안만
-            if (Collision.lineBlocked(a.x, a.y, p.x, p.y)) return;      // 벽 뒤는 안전
-            if (zap && sp.dps) events.push({ type: 'damage', targetId: p.id, ownerId: a.ownerId, damage: sp.dps, x: p.x, y: p.y, charId: a.charId, zap: true });
-            if (fortified(p, world.areas)) return;                      // 가디언 MAX 방벽 뒤는 끌려가지 않음
-            const move = Math.min(dist, d - 0.4);                       // 가운데를 지나쳐 가지는 않음
-            if (move < 0.1) return;
-            events.push({ type: 'knockback', targetId: p.id, ownerId: a.ownerId, dx: dx / d * move, dy: dy / d * move, pull: move });
-          });
-        };
-        if (a.pullT === undefined) { a.pullT = 0; pullIn(sp.pull || 1.5, false); }
-        a.pullT += dt;
-        while (a.pullT >= 1) { a.pullT -= 1; pullIn((sp.pull || 1.5) * 0.5, true); }
-        if (sp.slowFactor) {
-          players.forEach((p) => {
-            if (p.alive && !p.inCapQ && p.team !== a.team && inside(a, p) && !fortified(p, world.areas)) {
-              p.slowFactor = Math.min(p.slowFactor, sp.slowFactor);
-            }
-          });
-        }
+      // 매그넷 자석 끌어당김 (교실 피드백: 강하게): 놓는 순간 원 안의 상대를 매그넷 바로 앞(1.6m)까지 한 번에 끌어옴
+      //   + 피해 + 잠깐 느리게 · MAX 는 끌려온 상대가 잠깐 못 움직임. 원은 잠깐 보이고 사라짐 (한 번만)
+      if (a.kind === 'pull' && !a.pulled) {
+        a.pulled = true;
+        const owner = players.find((o) => o.id === a.ownerId);
+        const ox = owner && owner.alive ? owner.x : a.x, oy = owner && owner.alive ? owner.y : a.y;
+        players.forEach((p) => {
+          if (!p.alive || p.inCapQ || p.team === a.team || !inside(a, p)) return;
+          if (Collision.lineBlocked(a.x, a.y, p.x, p.y)) return;          // 벽 뒤는 안전
+          if (sp.damage) events.push({ type: 'damage', targetId: p.id, ownerId: a.ownerId, damage: sp.damage, x: p.x, y: p.y, charId: a.charId, zap: true });
+          if (p.pseudo || fortified(p, world.areas)) return;               // 타워·미니언·가디언 MAX 방벽 뒤는 안 끌려옴
+          const dx = ox - p.x, dy = oy - p.y, d = Math.hypot(dx, dy);
+          const move = Math.min(12, d - 1.6);
+          if (move > 0.1) events.push({ type: 'knockback', targetId: p.id, ownerId: a.ownerId, dx: dx / d * move, dy: dy / d * move,
+            pull: move, t: 0.32 });
+          if (sp.slowSec) { p.chillTimer = Math.max(p.chillTimer || 0, sp.slowSec); p.chillFactor = Math.min(p.chillFactor || 1, 0.6); p.chillBy = a.ownerId; }
+          if (sp.root) p.frozenT = Math.max(p.frozenT || 0, sp.root + 0.32);
+        });
       }
 
       // 레인저 레이더 스캔: 원 안의 상대를 찾아냄 (부쉬에 숨어도 드러남) + 표적 (받는 피해 증가)
@@ -493,7 +486,7 @@ const Skills = (function () {
       if (now.linger && now.type === 'slow') parts.push('벗어나도 ' + now.linger + '초 더');
     }
     if (now.fireInterval !== undefined && prev && prev.fireInterval !== now.fireInterval) parts.push('더 빠르게 발사');
-    if (now.duration !== undefined) parts.push(ch(prev && prev.duration, now.duration, '초') + (now.type === 'mine' ? ' 동안 숨어 있음' : ''));
+    if (now.duration !== undefined && now.type !== 'pull') parts.push(ch(prev && prev.duration, now.duration, '초') + (now.type === 'mine' ? ' 동안 숨어 있음' : ''));
     // 새 STEP 3: 캐릭터 고유 효과
     if (now.knockback !== undefined) parts.push('밀어내기 ' + ch(prev && prev.knockback, now.knockback, 'm'));
     if (now.arcDeg) parts.push('벽 너비 ' + ch(prev && prev.arcDeg, now.arcDeg, '°'));
@@ -503,8 +496,8 @@ const Skills = (function () {
     if (now.burst) parts.push('놓자마자 +' + now.burst + ' 바로 회복');
     if (now.weakPct) parts.push((now.type === 'radar' ? '표적: 받는 피해 +' : '원 안 상대 약화: 받는 피해 +') + ch(prev && prev.weakPct && Math.round(prev.weakPct * 100), Math.round(now.weakPct * 100), '%'));
     if (now.maxCount > 1) parts.push((now.type === 'mine' ? '지뢰 ' : '터렛 ') + now.maxCount + '개까지');
-    if (now.pull) parts.push('끌어당기기 ' + ch(prev && prev.pull, now.pull, 'm'));
-    if (now.type === 'pull' && now.dps) parts.push('1초마다 찌릿 피해 ' + ch(prev && prev.dps, now.dps, ''));
+    if (now.type === 'pull') parts.push('원 안 상대를 내 바로 앞까지 끌어옴 · ' + ch(prev && prev.slowSec, now.slowSec, '초') + ' 느리게' +
+      (now.root ? ' · 끌려온 상대 ' + now.root + '초 못 움직임' : ''));
     if (now.type === 'radar') parts.push('부쉬 속 상대도 드러냄' + (now.linger ? ' · 나가도 ' + now.linger + '초 더' : ''));
     if (now.dash) parts.push('도착 뒤 ' + now.dash + '초 더 빠르게');
     if (now.hp !== undefined) parts.push('터렛 체력 ' + ch(prev && prev.hp, now.hp, ''));

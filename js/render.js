@@ -73,6 +73,7 @@ const Renderer = (function () {
     SkillFx.init(helpers);
     Ultimate.initDraw(helpers); // 얼음 덩어리 글자
     ArenaArt.init(helpers);
+    BaseMode.initDraw(helpers);
     CharacterRenderer.init(helpers); // 캐릭터 리디자인: 2등신 아레나 캐릭터 (character.js)
     resize();
   }
@@ -252,7 +253,7 @@ const Renderer = (function () {
   // 글자는 미터 단위로 아주 작은 글꼴을 쓰면 한글이 깨지므로,
   // 위치만 미터로 받고 실제로는 픽셀 단위로 그립니다.
   // 새 STEP 2: 지금 캔버스의 변환(카메라·맵 조각)을 읽어 그 자리에 픽셀 글꼴로 씀
-  function text(c, str, x, y, size, color, weight) {
+  function text(c, str, x, y, size, color, weight, outline) {
     const m = c.getTransform();
     const sx = m.a * x + m.c * y + m.e, sy = m.b * x + m.d * y + m.f;
     c.save();
@@ -261,6 +262,12 @@ const Renderer = (function () {
     c.fillStyle = color;
     c.textAlign = 'center';
     c.textBaseline = 'middle';
+    if (outline) { // 피해 숫자: 진한 테두리 (어디서든 잘 보이게)
+      c.lineJoin = 'round';
+      c.strokeStyle = 'rgba(26, 20, 51, 0.9)';
+      c.lineWidth = Math.max(2, size * m.a * 0.22);
+      c.strokeText(str, sx, sy);
+    }
     c.fillText(str, sx, sy);
     c.restore();
   }
@@ -504,6 +511,7 @@ const Renderer = (function () {
       c.fillText(z.id, z.x * s, z.y * s);
       c.restore();
     });
+    BaseMode.drawMinimap(c); // 기지 파괴 모드: 타워·코어·미니언
     // 캐릭터: 우리 팀 점, 상대는 보일 때만, 나는 흰 테두리로 크게
     const me = world.localPlayer;
     (world.players || []).forEach((p) => {
@@ -975,7 +983,37 @@ const Renderer = (function () {
     c.save();
     c.globalAlpha = fade;
 
-    if (b.shape === 'wave') {
+    if (b.shape === 'wave' && b.charId === 'magnet') {
+      // 매그넷 전자파: 지글지글한 전기 호 2줄 + 불꽃 점 (퍼질수록 흐려짐)
+      const half = b.spread / 2;
+      const fade = 1 - Math.min(1, b.traveled / b.range) * 0.6;
+      c.save();
+      c.lineCap = 'round';
+      c.lineJoin = 'round';
+      [[0, accent, b.size], [-0.35, '#9dfff0', b.size * 0.55]].forEach(([off, col, w], j) => {
+        const R = Math.max(0.2, b.traveled + off);
+        c.strokeStyle = col;
+        c.globalAlpha = fade * (j ? 0.8 : 1);
+        c.lineWidth = w;
+        c.beginPath();
+        const n = 10;
+        for (let i = 0; i <= n; i++) {
+          const a2 = b.angle - half + (i / n) * half * 2;
+          const jit = i % 2 ? 0.16 : -0.16;
+          const rr = R + jit * (Math.sin(b.traveled * 9 + i * 2.3 + j) > 0 ? 1 : -1);
+          const x = b.originX + Math.cos(a2) * rr, y = b.originY + Math.sin(a2) * rr;
+          if (i === 0) c.moveTo(x, y); else c.lineTo(x, y);
+        }
+        c.stroke();
+      });
+      c.globalAlpha = fade;
+      c.fillStyle = '#ffffff';
+      for (let i = 0; i < 4; i++) {
+        const a2 = b.angle + (Math.sin(b.traveled * 13 + i * 1.7)) * half;
+        c.beginPath(); c.arc(b.originX + Math.cos(a2) * b.traveled, b.originY + Math.sin(a2) * b.traveled, 0.07, 0, Math.PI * 2); c.fill();
+      }
+      c.restore();
+    } else if (b.shape === 'wave') {
       // 부채꼴 충격파: 중심에서 퍼져 나가는 두꺼운 호
       const half = b.spread / 2;
       c.strokeStyle = accent;
@@ -1261,9 +1299,15 @@ const Renderer = (function () {
       c.restore();
     } else if (e.kind === 'dmg') {
       // 피해 숫자: 위로 떠오르며 사라짐
+      // 타격감: 처음 0.12초 동안 크게 튀어나왔다가 줄어듦 (궁극기·큰 피해는 더 크게)
       c.save();
       c.globalAlpha = k < 0.6 ? 1 : 1 - (k - 0.6) / 0.4;
-      text(c, e.text, e.x, e.y - k * 0.8, 0.62, e.color);
+      const age = k * (e.life || 0.8);
+      const num = /^-\d+$/.test(e.text) ? -Number(e.text) : 0;
+      const big = num >= 30 || e.color === '#ffd84d';
+      const pop = age < 0.12 ? 1 + (big ? 0.9 : 0.5) * (1 - age / 0.12) : 1;
+      const size = (big ? 0.78 : 0.62) * pop;
+      text(c, e.text, e.x, e.y - k * 0.8, size, e.color, num > 0 ? 'bold' : undefined, num > 0);
       c.restore();
     }
   }
@@ -1279,6 +1323,15 @@ const Renderer = (function () {
     const me = world && world.viewMode === 'play' ? world.localPlayer : null;
     setCameraMode(me ? 'follow' : 'overview');
     if (cam.mode === 'follow') updateCamera(dt, me);
+    // 타격감: 화면 흔들림 (내 캐릭터를 따라가는 화면에서만 — TV 전체 화면은 흔들지 않음)
+    if (shakeT > 0) {
+      shakeT = Math.max(0, shakeT - dt);
+      if (cam.mode === 'follow' && shakeOn) {
+        const a = shakeAmp * (shakeT / shakeDur) * view.scale;
+        view.offsetX = Math.round((view.offsetX + (Math.random() * 2 - 1) * a) * dpr) / dpr;
+        view.offsetY = Math.round((view.offsetY + (Math.random() * 2 - 1) * a) * dpr) / dpr;
+      }
+    }
     drawStaticMap(); // 경기장 전체(TV)는 카메라가 움직였을 때만 뒤쪽 캔버스에 다시 붙임
 
     ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -1299,12 +1352,14 @@ const Renderer = (function () {
       a.foe = !!myTeam && a.team !== myTeam;
       if (onScreen(vr, a.x, a.y, a.r + 1)) drawArea(ctx, a, time);
     });
+    BaseMode.drawUnder(ctx, world && world.viewMode === 'play' ? world.localPlayer : null, time); // 기지 파괴 모드: 타워 받침·사거리
     if (world && world.ults) Ultimate.drawUnder(ctx, world, time, hidden); // 궁극기: 보호 영역·냉기 영역·회복 파동
     if (world && world.specialPreview) drawSpecialPreview(ctx, world.specialPreview, time);
     if (world && world.ultPreview) drawUltPreview(ctx, world.ultPreview, time);
     drawBushes(ctx, world, vr, time);
     if (world && world.localPlayer && world.aim) drawAimGuide(ctx, world.localPlayer, world.aim);
     if (world) CharacterRenderer.track(world, time); // 걸음·쏨·스킬·맞음 → 캐릭터 움직임 (통신 그대로)
+    BaseMode.drawUnits(ctx, time, onScreen, vr); // 기지 파괴 모드: 미니언·타워·코어
     if (world && world.players) drawPlayers(ctx, world.players.filter((p) => !hidden.has(p.id) && onScreen(vr, p.x, p.y, 2)), time, world);
     if (world && world.projectiles) world.projectiles.forEach((b) => { if (onScreen(vr, b.x, b.y, 1)) drawProjectile(ctx, b); });
     if (world && (world.ults || world.players)) Ultimate.drawOver(ctx, world, time, hidden); // 궁극기: 캐논·드론·스피더 잔상
@@ -1386,6 +1441,22 @@ const Renderer = (function () {
     drawStaticMap();
   }
 
-  return { init, resize, render, redrawStatic, screenToWorld, worldToScreen, view, cam, setDebug, drawCharacterIcon, drawSkillIcon,
+  // ---------------- 타격감: 화면 흔들림 ----------------
+  //   amp: 흔들리는 크기(m), dur: 시간(초). 더 센 흔들림이 오면 그것으로
+  let shakeT = 0, shakeDur = 1, shakeAmp = 0, shakeOn = true;
+  function shake(amp, dur) {
+    if (shakeT > 0 && shakeAmp * (shakeT / shakeDur) >= amp) return;
+    shakeAmp = amp; shakeDur = dur; shakeT = dur;
+  }
+  function setShake(on) { shakeOn = !!on; }
+
+  // 맵이 바뀜 (경기 시작 때 GameMap.use) → 맵 그림·부쉬 그림·미니맵을 새로
+  function mapChanged() {
+    mapImg = null;
+    bushSprites.clear();
+    if (canvas) resize();
+  }
+
+  return { init, resize, render, redrawStatic, mapChanged, shake, setShake, screenToWorld, worldToScreen, view, cam, setDebug, drawCharacterIcon, drawSkillIcon,
     setQuality, noteFrame, getQuality: () => quality, scale: () => dpr, visibleRect, hiddenIds: () => Array.from(lastHidden) };
 })();

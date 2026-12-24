@@ -163,7 +163,7 @@ const UI = (function () {
     setText('scoreSolar', String(state.score.SOLAR));
     setText('scoreLunar', String(state.score.LUNAR));
     setText('timer', formatTime(state.timeLeft));
-    setText('target', state.phase === 'overtime' ? '연장전 · ' + CONFIG.CAPTURE.OVERTIME_ZONE + '존' : '목표 ' + state.targetScore + '점');
+    setText('target', baseMode ? '코어 파괴' : state.phase === 'overtime' ? '연장전 · ' + CONFIG.CAPTURE.OVERTIME_ZONE + '존' : '목표 ' + state.targetScore + '점');
     // 마지막 30초와 연장전은 시간이 빨갛게 깜빡임
     const hurry = state.phase === 'overtime' || (state.phase === 'playing' && state.timeLeft <= 30);
     if (last.hurry !== hurry) {
@@ -186,6 +186,7 @@ const UI = (function () {
       updateEnergy(state.localPlayer);
       updateEnergyCost(state.localPlayer, state.specialPreview);
       updateUlt(state.localPlayer);
+      updateXp(state.localPlayer);
     }
   }
 
@@ -237,9 +238,41 @@ const UI = (function () {
         : (aimed ? 'Q 누르고 마우스로 조준 → 떼면 ' + verb : 'Q 키를 누르세요')), '#ffd84d', 2200);
   }
 
+  // ---------------- 타격감: 내가 맞으면 화면 가장자리가 빨갛게 번쩍 ----------------
+  let hurtEl = null;
+  function hurtFlash(k) {
+    if (!hurtEl) {
+      hurtEl = document.createElement('div');
+      hurtEl.id = 'hurt-flash';
+      document.getElementById('game-screen').appendChild(hurtEl);
+    }
+    hurtEl.style.setProperty('--k', String(Math.max(0.2, Math.min(1, k))));
+    hurtEl.classList.remove('on');
+    void hurtEl.offsetWidth;
+    hurtEl.classList.add('on');
+  }
+
   // 게임 모드 ('math' 수학 모드 / 'mission' 미션 모드 — 문제 없이 미니게임)
   let gameMode = 'math';
-  function setMode(m) { gameMode = m === 'mission' ? 'mission' : 'math'; last.missionStatus = null; last.captureStatus = null; }
+  let baseMode = false; // 기지 파괴 모드 (경험치 막대·점수판 글)
+  function setMode(m, base) {
+    gameMode = m === 'mission' ? 'mission' : 'math';
+    baseMode = !!base;
+    last.missionStatus = null; last.captureStatus = null; last.xpKey = null; last.skillKey = null;
+    const xb = document.getElementById('xp-badge');
+    if (xb) xb.hidden = !baseMode;
+  }
+
+  // 기지 파괴 모드: 캐릭터 레벨 + 다음 레벨까지 경험치 막대
+  function updateXp(p) {
+    if (!baseMode || !p) return;
+    const k = Math.round(BaseMode.xpProgress(p) * 100);
+    const key = (p.lvl || 1) + '|' + k;
+    if (last.xpKey === key) return;
+    last.xpKey = key;
+    document.getElementById('xp-lv').textContent = 'Lv ' + (p.lvl || 1);
+    document.getElementById('xp-fill').style.transform = 'scaleX(' + (k / 100).toFixed(2) + ')';
+  }
 
   // ---------------- STEP 11: 수학 미션 버튼 ----------------
   // 터미널 가까이 있을 때만 보임. 준비됨 / 충전 중(남은 시간) / 모두 끝냄
@@ -369,7 +402,7 @@ const UI = (function () {
     el.skDots.textContent = '●'.repeat(lv) + '○'.repeat(SKILL_LEVEL_MAX - lv);
     el.skLevel.textContent = lv < 1 ? '잠금' : max ? 'LEVEL 3 MAX' : 'LEVEL ' + lv;
     // 새 STEP 3: 긴 글 대신 짧은 표시 (◎ = 효과 범위 원)
-    el.skRange.textContent = lv < 1 ? (gameMode === 'mission' ? '🔒 터미널 미션으로 해금' : '🔒 터미널 문제로 해금')
+    el.skRange.textContent = lv < 1 ? (baseMode ? '🔒 캐릭터 Lv ' + CONFIG.BASE.SKILL_AT[0] + ' 해금' : gameMode === 'mission' ? '🔒 터미널 미션으로 해금' : '🔒 터미널 문제로 해금')
       : (sp.type === 'blink' ? '◎ 순간이동 반지름 ' : '◎ 반지름 ') + Skills.radiusOf(p) + 'm';
     el.skCard.classList.toggle('locked', lv < 1);
     el.skCard.classList.toggle('max', max);
@@ -484,6 +517,10 @@ const UI = (function () {
       overtime: '연장전에서 ' + CONFIG.CAPTURE.OVERTIME_ZONE + '존 먼저 점령',
       overtimeGauge: '연장전 끝 · ' + CONFIG.CAPTURE.OVERTIME_ZONE + '존 점령 게이지를 채우고 있었어요', // 수정 STEP 6
       draw: '연장전에서도 승부가 나지 않았어요',
+      core: '상대 코어 파괴!',
+      baseTowers: '시간 종료 · 상대 타워를 더 많이 부숨',
+      baseHp: '시간 종료 · 부순 타워 수가 같아 남은 기지 체력이 많은 팀 승리',
+      baseDraw: '시간 종료 · 기지 체력도 같아요',
     };
     document.getElementById('result-reason').textContent = reasons[r.reason] || '';
     document.getElementById('result-solar').textContent = state.score.SOLAR;
@@ -547,6 +584,6 @@ const UI = (function () {
     init, updateHud, setSpectating, formatTime, flashNoAmmo,
     showZoneToast, showToast, bumpScore, showResult, flashNoEnergy,
     updateMissionButton, updateCaptureButton, showTeamBoost, showCountdown, resetMatchUI, setNetWarning, refreshCosts,
-    flashUlt, ultFlash, ultReady, setMode,
+    flashUlt, ultFlash, ultReady, setMode, hurtFlash,
   };
 })();

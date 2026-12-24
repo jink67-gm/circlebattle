@@ -258,7 +258,8 @@ const Sync = (function () {
       r1(p.dashTimer), // 새 STEP 3: 스피더 MAX 가속 남은 시간
       r1(p.ult || 0), r1(p.ultT || 0), // 궁극기: 게이지(0~100), 효과 남은 시간
       r1(p.stunT || 0), // 가디언 방패 돌진: 기절 남은 시간
-      p.weakT > 0 ? r2(p.weakPct || 0) : 0]; // 메딕 약화: 받는 피해 증가 비율 (0 = 약화 아님)
+      p.weakT > 0 ? r2(p.weakPct || 0) : 0, // 레인저 표적: 받는 피해 증가 비율 (0 = 아님)
+      p.lvl | 0, Math.floor(p.xp || 0)]; // 기지 파괴 모드: 캐릭터 레벨 · 경험치
   }
 
   function encZone(z) {
@@ -292,6 +293,8 @@ const Sync = (function () {
     };
     if (events.length) snap.ev = events.map((e) => e.d);
     if (state.areas.length) snap.a = state.areas.map(encArea);
+    const bm = BaseMode.encode(); // 기지 파괴 모드: 타워·코어·미니언
+    if (bm) snap.bm = bm;
     // 궁극기 물체 (캐논·보호 영역·회복 파동·드론·냉기 영역)
     if (state.ults && state.ults.length) {
       snap.u = state.ults.map((u) => Ultimate.encode(u, indexOf[u.ownerId] === undefined ? -1 : indexOf[u.ownerId], TEAM_IDX[u.team] || 0));
@@ -365,6 +368,8 @@ const Sync = (function () {
       z.active.LUNAR = !!(d[7] & 2);
     });
 
+    BaseMode.decode(state, v.bm); // 기지 파괴 모드
+
     // 특수기 원 (같은 원은 같은 물체를 계속 써서 부드럽게)
     const old = {};
     state.areas.forEach((a) => { old[a.id] = a; });
@@ -420,6 +425,13 @@ const Sync = (function () {
       p.stunT = d[25] || 0;     // 기절 (못 움직이고 못 쏨)
       p.weakPct = d[26] || 0;   // 메딕 약화 (표시용)
       p.weakT = p.weakPct > 0 ? 1 : 0;
+      // 기지 파괴 모드: 레벨 (최대 체력이 레벨에 맞게)
+      if (d[27]) {
+        const lvBefore = p.lvl || 1;
+        p.xp = d[28] || 0;
+        if (d[27] !== p.lvl) { p.lvl = d[27]; BaseMode.applyLevel(p, false); p.hp = Math.min(p.hp, p.maxHp); }
+        if (p.isLocal && p.lvl > lvBefore && hooks.onMyLevel) hooks.onMyLevel(p, p.lvl);
+      }
       // 궁극기: 내가 방금 쓴 궁극기를 교사 기기가 아직 처리하지 않았으면 내 기기 값(0%)을 유지
       const waitingUlt = p.isLocal && pending.some((c) => c.k === 'u');
       p.ult = waitingUlt ? Math.min(p.ult || 0, d[23] || 0) : d[23] || 0;

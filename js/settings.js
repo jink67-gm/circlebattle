@@ -318,13 +318,27 @@ const Settings = (function () {
         '<div class="hr"><b>기본 공격</b><span>' + ch.attack.name + ' · 사거리 ' + ch.attack.range + 'm · 충전 ' + ch.attack.reloadSec + '초</span></div>' +
         (specials ? '<div class="hr"><b>특수기</b><span>' + sp.name + ' — ' + sp.desc + '</span></div>' : '') +
         (specials ? '<div class="hr"><b>궁극기</b><span>' + ch.ultimate.name + ' — ' + ch.ultimate.desc + '<br>게이지: ' + ultChargeText(me.charId) + '</span></div>' : '') +
-        (ch.passive ? '<div class="hr"><b>특성</b><span>' + ch.passive.name + ' — 둘레 ' + ch.passive.r + 'm 안 친구들이 1초에 ' + ch.passive.healPerSec + '씩 회복 (스킬 잠금이어도)</span></div>' : '') + '</div>';
+        (ch.passive ? '<div class="hr"><b>특성</b><span>' + ch.passive.name + ' — ' + (ch.passive.desc || '둘레 ' + ch.passive.r + 'm 안 친구들이 1초에 ' + ch.passive.healPerSec + '씩 회복 (스킬 잠금이어도)') + '</span></div>' : '') + '</div>';
     }
 
     // 규칙 요약 (지금 경기 설정 값으로)
     const zones = s.zones.map((z) => z.id + '존 반지름 ' + z.r + 'm · +' + z.points + '점').join('<br>');
     const E = CONFIG.ENERGY;
     const C = CONFIG.CAPTURE;
+    const bm = s.settings.mode === 'base';
+    const BB = CONFIG.BASE;
+    const baseRules = '<div class="help-box wide"><h3>규칙 한눈에 <small>기지 파괴 (LoL)</small></h3>' +
+      '<div class="hr"><b>승리</b><span>상대 <em>코어</em>를 부수면 승리 · 코어는 그 팀 <em>타워를 1개 이상</em> 부숴야 공격할 수 있어요<br>' +
+        '시간이 끝나면: 타워를 더 많이 부순 팀 → 같으면 남은 기지 체력이 많은 팀</span></div>' +
+      '<div class="hr"><b>길과 미니언</b><span>위·가운데·아래 3개 길. ' + BB.WAVE_SEC + '초마다 길마다 미니언 ' + BB.WAVE_SIZE +
+        '마리가 나와 상대 기지로 걸어가요 · 타워는 <em>미니언을 먼저</em> 공격 → 미니언과 함께 밀면 안전</span></div>' +
+      '<div class="hr"><b>레벨 (경험치)</b><span>미니언 쓰러뜨리기 +' + BB.XP.MINION + ' · 상대 쓰러뜨리기 +' + BB.XP.KNOCKOUT + ' · 타워 부수기 팀 모두 +' + BB.XP.TOWER +
+        ' · 터미널 성공 +' + BB.XP.TERMINAL + ' · 살아 있으면 1초에 +' + BB.XP.PER_SEC + '<br>' +
+        '레벨 ' + BB.SKILL_AT[0] + ' 고유 스킬 · 레벨 ' + BB.SKILL_AT[1] + ' 궁극기 · 레벨 ' + BB.SKILL_AT[2] + ' 스킬 MAX · 레벨마다 체력 +' +
+        Math.round(BB.HP_PER_LV * 100) + '% 피해 +' + Math.round(BB.DMG_PER_LV * 100) + '% (최대 ' + BB.LEVEL_MAX + ')</span></div>' +
+      '<div class="hr"><b>터미널</b><span>' + (s.settings.baseTerminal === 'task' ? '미니게임' : '수학 문제') + ' 성공 → 경험치 +' + BB.XP.TERMINAL + ' · 체력 가득 (한 경기 ' + s.settings.missionLimit + '번)</span></div>' +
+      '</div>';
+    if (bm) { el.help.innerHTML = '<div class="help-grid">' + (touch ? tabletBox + pcBox : pcBox + tabletBox) + '</div>' + mine + baseRules; return; }
     const rules = '<div class="help-box wide"><h3>규칙 한눈에' + (mm ? ' <small>미션 모드 (문제 없이)</small>' : '') + '</h3>' +
       (mm ? '<div class="hr"><b>미션 모드</b><span>수학 문제가 없어요. 점령지역은 <em>' + C.PREP_SEC + '초 버티면 바로 활성화</em> → 팀원이 존에 머물면 게이지가 차서 점령 · 점령한 존은 ' +
         s.scoreInterval + '초마다 점수<br>에너지 터미널에서는 <em>간단한 미니게임</em>(숫자 순서·구슬 잡기·타이밍·연타 충전) — 성공하면 수학 문제 정답과 같은 보상<br>' + zones + '</span></div>' : '') +

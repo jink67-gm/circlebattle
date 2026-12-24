@@ -167,9 +167,10 @@ const Projectiles = (function () {
         events.push({ type: 'blocked', areaId: shield.id, x: b.x, y: b.y, team: b.team, charId: b.charId, damage: b.damage });
       } else if (target) {
         events.push({ type: 'hit', targetId: target.id, ownerId: b.ownerId, damage: b.damage,
-          x: b.x, y: b.y, team: b.team, charId: b.charId, fromTurret: b.fromTurret, fromDrone: b.fromDrone, ambush: b.ambush });
+          x: b.x, y: b.y, team: b.team, charId: b.charId, fromTurret: b.fromTurret, fromDrone: b.fromDrone, ambush: b.ambush,
+          dist: b.traveled + step * bestT }); // 날아간 거리 (레인저 원거리 저격)
       } else {
-        events.push({ type: 'wall', x: b.x, y: b.y, team: b.team, charId: b.charId });
+        events.push({ type: 'wall', x: b.x, y: b.y, team: b.team, charId: b.charId, ownerId: b.ownerId, fromTurret: b.fromTurret });
       }
       return;
     }
@@ -177,7 +178,11 @@ const Projectiles = (function () {
     b.x = x1;
     b.y = y1;
     b.traveled += step;
-    if (b.traveled >= b.range - 1e-6) b.dead = true;
+    if (b.traveled >= b.range - 1e-6) {
+      b.dead = true;
+      // 끝까지 날아감 (봄버 폭탄은 여기서 터짐)
+      events.push({ type: 'expire', x: b.x, y: b.y, team: b.team, charId: b.charId, ownerId: b.ownerId, fromTurret: b.fromTurret });
+    }
   }
 
   // ---------------- 포격 (엔지니어) ----------------

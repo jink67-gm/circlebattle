@@ -80,7 +80,8 @@ const Player = (function () {
 
   // ---------------- 체력 ----------------
   function resetHp(p) {
-    p.maxHp = CHARACTERS[p.charId].hp;
+    // 기지 파괴 모드: 캐릭터 레벨만큼 최대 체력이 늘어남 (p.hpMult, base.js)
+    p.maxHp = Math.round(CHARACTERS[p.charId].hp * (p.hpMult || 1));
     p.hp = p.maxHp;
     p.hpShown = p.maxHp;
   }

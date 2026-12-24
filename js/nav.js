@@ -80,5 +80,8 @@ const Nav = (function () {
     return out;
   }
 
-  return { build, path, blocked, nodeCount: () => (nodes ? nodes.length : 0) };
+  // 맵이 바뀌면 길목 점을 다시 만듦 (다음 길 찾기 때)
+  function reset() { nodes = null; adj = null; }
+
+  return { build, path, blocked, reset, nodeCount: () => (nodes ? nodes.length : 0) };
 })();
