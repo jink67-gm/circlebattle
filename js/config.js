@@ -188,10 +188,11 @@ const CONFIG = {
   //   억제기를 부순 길에서는 우리 팀 미니언이 「슈퍼 미니언」(체력·공격 SUPER 배)으로 나옴
   // 시간이 끝나면: 부순 타워가 많은 팀 → 같으면 남은 기지 체력(타워+코어 %)이 많은 팀 → 그래도 같으면 무승부
   BASE: {
-    TOWER:  { hp: 650,  r: 1.3, range: 7.5, interval: 1.1, dmgPlayer: 16, dmgMinion: 30 },
-    INHIB:  { hp: 500,  r: 1.2, range: 0,   interval: 9,   dmgPlayer: 0,  dmgMinion: 0 }, // 억제기: 공격하지 않음
-    CORE:   { hp: 1200, r: 2.0, range: 8,   interval: 1.0, dmgPlayer: 22, dmgMinion: 40 },
-    STRUCT_DMG_MULT: 0.8,  // 캐릭터가 타워·코어에 주는 피해 배수 (미니언과 함께 밀어야 빨리 부서짐)
+    TOWER:  { hp: 520,  r: 1.3, range: 7.5, interval: 1.1, dmgPlayer: 16, dmgMinion: 30 },
+    INHIB:  { hp: 380,  r: 1.2, range: 0,   interval: 9,   dmgPlayer: 0,  dmgMinion: 0 }, // 억제기: 공격하지 않음
+    CORE:   { hp: 900,  r: 2.0, range: 8,   interval: 1.0, dmgPlayer: 22, dmgMinion: 40 },
+    // 교실 피드백: 기본 공격으로 타워·코어 깨기가 너무 어려움 → 0.8 → 1.5배, 체력도 줄임 (타워 650→520 · 억제기 500→380 · 코어 1200→900)
+    STRUCT_DMG_MULT: 1.5,  // 캐릭터가 타워·억제기·코어에 주는 피해 배수 (궁극기는 이 값의 절반)
     // 미니언: 길을 따라 걸어가며 가까운 상대(미니언 → 캐릭터 → 타워 순)를 공격
     MINION: { hp: 70, speed: 3.0, r: 0.45, range: 3.4, aggro: 6, interval: 1.1, damage: 7, dmgStruct: 10 },
     WAVE_SEC: 25,          // 미니언 무리가 나오는 간격 (초)
