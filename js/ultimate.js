@@ -68,7 +68,7 @@ const Ultimate = (function () {
     const rate = (U.CHARGE[p.charId] || {})[key];
     if (!rate || !(amount > 0)) return 0;
     const before = p.ult || 0;
-    p.ult = Math.min(U.MAX, before + rate * (U.CHARGE_MULT || 1) * amount);
+    p.ult = Math.min(U.MAX, before + rate * (U.CHARGE_MULT || 1) * (p.ultMult || 1) * amount); // 기지 파괴 레벨 특전
     return p.ult - before;
   }
 

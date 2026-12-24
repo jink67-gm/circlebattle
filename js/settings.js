@@ -336,7 +336,8 @@ const Settings = (function () {
       '<div class="hr"><b>레벨 (경험치)</b><span>미션 없이 <em>쓰러뜨려서</em> 성장: 미니언 +' + BB.XP.MINION + '(가까이 있던 우리 팀 +' + BB.XP.MINION_NEAR + ') · 상대 캐릭터 +' + BB.XP.KNOCKOUT +
         '(함께 맞힘 +' + BB.XP.ASSIST + ') · 타워 부수기 팀 모두 +' + BB.XP.TOWER + '<br>' +
         '레벨 ' + BB.SKILL_AT[0] + ' 고유 스킬 · 레벨 ' + BB.SKILL_AT[1] + ' 궁극기 · 레벨 ' + BB.SKILL_AT[2] + ' 스킬 MAX · 레벨마다 체력 +' +
-        Math.round(BB.HP_PER_LV * 100) + '% 피해 +' + Math.round(BB.DMG_PER_LV * 100) + '% (최대 ' + BB.LEVEL_MAX + ')</span></div>' +
+        Math.round(BB.HP_PER_LV * 100) + '% 피해 +' + Math.round(BB.DMG_PER_LV * 100) + '% (최대 ' + BB.LEVEL_MAX + ')<br>' +
+        '레벨 7부터 특전: ' + Object.keys(BB.PERKS).map((k) => 'Lv' + k + ' ' + BB.PERKS[k].name).join(' · ') + '</span></div>' +
       '</div>';
     if (bm) { el.help.innerHTML = '<div class="help-grid">' + (touch ? tabletBox + pcBox : pcBox + tabletBox) + '</div>' + mine + baseRules; return; }
     const rules = '<div class="help-box wide"><h3>규칙 한눈에' + (mm ? ' <small>미션 모드 (문제 없이)</small>' : '') + '</h3>' +

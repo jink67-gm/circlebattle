@@ -63,6 +63,18 @@ const BaseMode = (function () {
     p.maxHp = Math.round(CHARACTERS[p.charId].hp * p.hpMult);
     if (keepRatio && p.alive && before > 0) p.hp = Math.min(p.maxHp, p.hp + (p.maxHp - before)); // 늘어난 만큼 체력도
     p.skillLevel = B.SKILL_AT.filter((at) => lv >= at).length;
+    // 레벨 7~15 특전 (쌓임)
+    p.skillPlus = 0; p.lvSpeed = 1; p.lvReload = 1; p.costMult = 1; p.ultMult = 1; p.regen = 0; p.skillEnh = 0;
+    Object.keys(B.PERKS || {}).forEach((k) => {
+      if (lv < Number(k)) return;
+      const pk = B.PERKS[k];
+      if (pk.skill) { p.skillPlus = Math.round((p.skillPlus + pk.skill) * 10) / 10; p.skillEnh++; }
+      if (pk.speed) p.lvSpeed *= pk.speed;
+      if (pk.reload) p.lvReload *= pk.reload;
+      if (pk.cost) p.costMult *= pk.cost;
+      if (pk.ult) p.ultMult *= pk.ult;
+      if (pk.regen) p.regen += pk.regen;
+    });
   }
 
   // ---------------- 경험치 (혼자·교사 기기) ----------------
@@ -222,6 +234,8 @@ const BaseMode = (function () {
     if (!S) return;
     // 1) 살아 있으면 조금씩 경험치 (교실 피드백: 지금은 0 — 쓰러뜨려야 오름)
     if (B.XP.PER_SEC > 0) state.players.forEach((p) => { if (p.alive) addXp(p, B.XP.PER_SEC * dt); });
+    // 레벨 15 전설: 체력 회복
+    state.players.forEach((p) => { if (p.alive && p.regen > 0 && p.hp < p.maxHp) Player.heal(p, p.regen * dt); });
     // 2) 미니언 무리
     S.waveT -= dt;
     if (S.waveT <= 0) {

@@ -227,7 +227,7 @@ const Player = (function () {
     // 새 STEP 4: 얼면(둔화) 탄약도 같은 비율로 느리게 참 — 프로스트가 싸움에서도 쓸모 있게 (손이 얼어서 느려짐)
     // 궁극기: 스피더 「초고속 돌파」 중에는 더 빨리 참
     const ultMult = typeof Ultimate !== 'undefined' ? Ultimate.reloadMult(p) : 1;
-    if (p.ammo < max) p.ammo = Math.min(max, p.ammo + dt * (typeof p.slowFactor === 'number' ? p.slowFactor : 1) * ultMult / reload);
+    if (p.ammo < max) p.ammo = Math.min(max, p.ammo + dt * (typeof p.slowFactor === 'number' ? p.slowFactor : 1) * ultMult * (p.lvReload || 1) / reload);
     if (p.fireCooldown > 0) p.fireCooldown = Math.max(0, p.fireCooldown - dt);
   }
 
@@ -268,7 +268,7 @@ const Player = (function () {
     // 새 STEP 3: 스피더 MAX 가속도 곱하기 (둔화를 덮어쓰지 않음)
     const boost = (p.boostTimer > 0 ? CONFIG.TEAM_BOOST.SPEED_MULT : 1) * (p.dashTimer > 0 ? CONFIG.SKILL_FX.DASH_MULT : 1) *
       Ultimate.speedMult(p); // 궁극기: 스피더 초고속 돌파
-    const speed = CHARACTERS[p.charId].speed * (typeof p.slowFactor === 'number' ? p.slowFactor : 1) * boost;
+    const speed = CHARACTERS[p.charId].speed * (typeof p.slowFactor === 'number' ? p.slowFactor : 1) * boost * (p.lvSpeed || 1); // 기지 파괴 레벨 특전
     const targetVx = move.x * speed;
     const targetVy = move.y * speed;
     const k = Math.min(1, dt * ACCEL);

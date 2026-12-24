@@ -44,11 +44,11 @@ const Skills = (function () {
   // 효과 범위 원의 반지름 (스피더는 순간이동할 수 있는 원의 반지름)
   // 궁극기: 스피더 「초고속 돌파」 중에는 순간이동 거리가 늘어남
   function radiusOf(p) {
-    const r = stats(p.charId, levelOf(p)).r;
+    const r = stats(p.charId, levelOf(p)).r + (p.skillPlus || 0); // 기지 파괴 모드: 레벨 7~ 스킬 강화
     return spec(p.charId).type === 'blink' ? Math.round(r * Ultimate.blinkRangeMult(p) * 10) / 10 : r;
   }
   // 한 번 쓰는 데 드는 에너지 (레벨과 상관없이 같음) — 궁극기: 스피더 「초고속 돌파」 중에는 절반(MAX 0)
-  function costOf(p) { return Math.round(spec(p.charId).cost * Ultimate.blinkCostMult(p)); }
+  function costOf(p) { return Math.round(spec(p.charId).cost * Ultimate.blinkCostMult(p) * (p.costMult || 1)); }
   // 원의 중심을 놓을 수 있는 거리 (순간이동은 레벨의 반지름)
   function castRangeOf(p) {
     const sp = spec(p.charId);
@@ -163,8 +163,8 @@ const Skills = (function () {
       charId: p.charId,
       level: st.level,  // 수정 STEP 4: 레벨 (그림을 더 화려하게, 효과 값은 st)
       st,               // 이 원을 만들 때의 레벨 값 (피해·회복·둔화·발사 간격)
-      x: t.x, y: t.y, r: st.r,
-      area: circleArea(st.r),
+      x: t.x, y: t.y, r: st.r + (p.skillPlus || 0),
+      area: circleArea(st.r + (p.skillPlus || 0)),
       age: 0,
       duration: st.type === 'blast' ? st.delay : st.duration,
       // 회복존: 1초마다 / 터렛: 발사 간격 (터렛은 상대가 들어오면 바로 첫 발)

@@ -1998,8 +1998,9 @@ const Game = (function () {
     const what = skillUp === 1 ? ' · 고유 스킬 「' + Skills.spec(p.charId).name + '」 해금!'
       : skillUp === ULT_UNLOCK_LEVEL ? ' · 궁극기 「' + Ultimate.def(p.charId).name + '」 해금!'
       : skillUp === SKILL_LEVEL_MAX ? ' · 스킬·궁극기 MAX!' : '';
-    UI.showToast('LEVEL ' + lvl + what, '최대 체력 +' + Math.round(B.HP_PER_LV * 100) + '% · 주는 피해 +' + Math.round(B.DMG_PER_LV * 100) + '%' +
-      (lvl < B.LEVEL_MAX ? '' : ' · 최고 레벨!'), skillUp ? '#ffd84d' : '#c6ff4a', 2600);
+    const perk = B.PERKS && B.PERKS[lvl];
+    UI.showToast('LEVEL ' + lvl + (perk ? ' · ' + perk.name + '!' : what), '최대 체력 +' + Math.round(B.HP_PER_LV * 100) + '% · 주는 피해 +' + Math.round(B.DMG_PER_LV * 100) + '%' +
+      (lvl < B.LEVEL_MAX ? '' : ' · 최고 레벨!'), skillUp || perk ? '#ffd84d' : '#c6ff4a', 2800);
     if (!skillUp) AudioManager.playSFX('level-up', { vol: 0.7 });
     else if (state.netRole === 'client') AudioManager.playSFX(skillUp === SKILL_LEVEL_MAX ? 'skill-max' : 'level-up');
   }

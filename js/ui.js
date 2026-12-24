@@ -383,7 +383,7 @@ const UI = (function () {
   function updateEnergy(p) {
     const e = Math.floor(p.energy);
     const lv = Skills.levelOf(p);
-    const key = e + '|' + p.charId + '|' + lv;
+    const key = e + '|' + p.charId + '|' + lv + '|' + (p.skillEnh || 0);
     if (last.energyKey === key) return;
     const levelChanged = last.skillLevel !== undefined && last.skillLevel !== lv && last.skillChar === p.charId;
     last.energyKey = key;
@@ -400,7 +400,7 @@ const UI = (function () {
     el.tick.hidden = lv < 1;
 
     el.skDots.textContent = '●'.repeat(lv) + '○'.repeat(SKILL_LEVEL_MAX - lv);
-    el.skLevel.textContent = lv < 1 ? '잠금' : max ? 'LEVEL 3 MAX' : 'LEVEL ' + lv;
+    el.skLevel.textContent = lv < 1 ? '잠금' : max ? (p.skillEnh ? 'MAX +' + p.skillEnh : 'LEVEL 3 MAX') : 'LEVEL ' + lv;
     // 새 STEP 3: 긴 글 대신 짧은 표시 (◎ = 효과 범위 원)
     el.skRange.textContent = lv < 1 ? (baseMode ? '🔒 캐릭터 Lv ' + CONFIG.BASE.SKILL_AT[0] + ' 해금' : gameMode === 'mission' ? '🔒 터미널 미션으로 해금' : '🔒 터미널 문제로 해금')
       : (sp.type === 'blink' ? '◎ 순간이동 반지름 ' : '◎ 반지름 ') + Skills.radiusOf(p) + 'm';
