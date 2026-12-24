@@ -304,8 +304,18 @@ const ULT_UNLOCK_LEVEL = 2;
 // 탄약
 const AMMO_MAX = 3;            // 기본 3발 (캐릭터마다 attack.ammo 로 다름)
 // 캐릭터별 탄약 수 — 블래스터는 적고 강하게, 메딕·스피더는 많이 (캐릭터를 바꾸면 쏘는 느낌이 달라지게)
+// 기지 파괴 모드: 탄약 수 제한 없음 — 한 발 쏘면 공격 쿨타임만 기다림 (탄약 1발이 쿨타임 동안 차는 것과 같음)
+let UNLIMITED_AMMO = false;
+function setUnlimitedAmmo(on) { UNLIMITED_AMMO = !!on; }
 function ammoMaxOf(charId) {
+  if (UNLIMITED_AMMO) return 1;
   const c = CHARACTERS[charId];
   return (c && c.attack.ammo) || AMMO_MAX;
+}
+/** 탄약 1발이 차는 시간 (기지 파괴 모드는 공격 쿨타임 = 충전 시간 × BASE.COOLDOWN_MULT) */
+function reloadOf(charId) {
+  const c = CHARACTERS[charId] || CHARACTERS.blaster;
+  if (UNLIMITED_AMMO) return Math.max(0.3, Math.round(c.attack.reloadSec * CONFIG.BASE.COOLDOWN_MULT * 100) / 100);
+  return c.attack.reloadSec;
 }
 const MIN_FIRE_INTERVAL = 0.28; // 연속으로 쏠 때 최소 간격 (초)

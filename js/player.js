@@ -223,11 +223,12 @@ const Player = (function () {
   // ---------------- 탄약 ----------------
   // 탄약은 시간이 지나면 한 발씩 자동으로 찹니다. (캐릭터마다 충전 시간이 다름)
   function updateAmmo(p, dt) {
-    const reload = CHARACTERS[p.charId].attack.reloadSec;
+    const reload = reloadOf(p.charId);
     const max = ammoMaxOf(p.charId);
     // 새 STEP 4: 얼면(둔화) 탄약도 같은 비율로 느리게 참 — 프로스트가 싸움에서도 쓸모 있게 (손이 얼어서 느려짐)
     // 궁극기: 스피더 「초고속 돌파」 중에는 더 빨리 참
     const ultMult = typeof Ultimate !== 'undefined' ? Ultimate.reloadMult(p) : 1;
+    if (p.ammo > max) p.ammo = max; // 기지 파괴 모드로 바뀌면 1발로
     if (p.ammo < max) p.ammo = Math.min(max, p.ammo + dt * (typeof p.slowFactor === 'number' ? p.slowFactor : 1) * ultMult * (p.lvReload || 1) / reload);
     if (p.fireCooldown > 0) p.fireCooldown = Math.max(0, p.fireCooldown - dt);
   }

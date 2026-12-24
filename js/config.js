@@ -192,6 +192,7 @@ const CONFIG = {
     INHIB:  { hp: 380,  r: 1.2, range: 0,   interval: 9,   dmgPlayer: 0,  dmgMinion: 0 }, // 억제기: 공격하지 않음
     CORE:   { hp: 900,  r: 2.0, range: 8,   interval: 1.0, dmgPlayer: 22, dmgMinion: 40 },
     // 교실 피드백: 기본 공격으로 타워·코어 깨기가 너무 어려움 → 0.8 → 1.5배, 체력도 줄임 (타워 650→520 · 억제기 500→380 · 코어 1200→900)
+    COOLDOWN_MULT: 0.7,    // 탄약 제한 없음: 공격 쿨타임 = 캐릭터 한 발 충전 시간 × 0.7 (블래스터 1.0초 · 메딕 0.67초)
     STRUCT_DMG_MULT: 1.5,  // 캐릭터가 타워·억제기·코어에 주는 피해 배수 (궁극기는 이 값의 절반)
     // 미니언: 길을 따라 걸어가며 가까운 상대(미니언 → 캐릭터 → 타워 순)를 공격
     MINION: { hp: 70, speed: 3.0, r: 0.45, range: 3.4, aggro: 6, interval: 1.1, damage: 7, dmgStruct: 10 },

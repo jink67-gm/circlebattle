@@ -331,6 +331,9 @@ const Settings = (function () {
       '<div class="hr"><b>승리</b><span>상대 <em>코어</em>를 부수면 승리 · 순서: 길의 <em>타워</em> → 그 길 <em>억제기</em> → <em>코어</em><br>' +
         '억제기를 하나라도 부숴야 코어를 공격할 수 있고, 억제기를 부순 길에는 우리 팀 <em>슈퍼 미니언</em>(크고 강함)이 나와요<br>' +
         '시간이 끝나면: 타워·억제기를 더 많이 부순 팀 → 같으면 남은 기지 체력이 많은 팀</span></div>' +
+      '<div class="hr"><b>기본 공격</b><span>탄약 제한 없음 · 한 발 쏘면 공격 쿨타임만 기다림 (캐릭터 충전 시간의 ' + Math.round(BB.COOLDOWN_MULT * 100) + '%)</span></div>' +
+      '<div class="hr"><b>궁극기</b><span>상대 캐릭터·미니언에게만 · 타워·억제기·코어에는 피해 없음</span></div>' +
+      '<div class="hr"><b>미니언</b><span>밀어내기·끌어당기기·느려짐·기절·얼음이 모두 먹힘</span></div>' +
       '<div class="hr"><b>재등장</b><span>' + s.settings.respawnSeconds + '초 + 캐릭터 레벨 1마다 ' + BB.RESPAWN_PER_LV + '초 (레벨이 높을수록 쓰러지면 오래 쉼)</span></div>' +
       '<div class="hr"><b>길과 미니언</b><span>위·가운데·아래 3개 길. ' + BB.WAVE_SEC + '초마다 길마다 미니언 ' + BB.WAVE_SIZE +
         '마리가 나와 상대 기지로 걸어가요 · 타워는 <em>미니언을 먼저</em> 공격 → 미니언과 함께 밀면 안전</span></div>' +

@@ -371,7 +371,7 @@ const Skills = (function () {
           if (!p.alive || p.inCapQ || p.team === a.team || !inside(a, p)) return;
           if (Collision.lineBlocked(a.x, a.y, p.x, p.y)) return;          // 벽 뒤는 안전
           if (sp.damage) events.push({ type: 'damage', targetId: p.id, ownerId: a.ownerId, damage: sp.damage, x: p.x, y: p.y, charId: a.charId, zap: true });
-          if (p.pseudo || fortified(p, world.areas)) return;               // 타워·미니언·가디언 MAX 방벽 뒤는 안 끌려옴
+          if (p.pseudo === 'struct' || fortified(p, world.areas)) return;   // 타워·가디언 MAX 방벽 뒤는 안 끌려옴 (미니언은 끌려옴)
           const dx = ox - p.x, dy = oy - p.y, d = Math.hypot(dx, dy);
           const move = Math.min(12, d - 1.6);
           if (move > 0.1) events.push({ type: 'knockback', targetId: p.id, ownerId: a.ownerId, dx: dx / d * move, dy: dy / d * move,

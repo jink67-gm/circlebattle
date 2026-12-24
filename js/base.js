@@ -157,6 +157,14 @@ const BaseMode = (function () {
    */
   function damage(t, dmg, owner, hx, hy, color, src, h) {
     if (!S || !t.alive) return false;
+    // 교실 피드백: 궁극기(엔지니어 드론·블래스터 노바 탄 포함)는 타워·억제기·코어에 피해 없음
+    if (t.pseudo === 'struct' && (src === 'ult' || src === 'drone')) {
+      if (!t.ultMsgT || h.time - t.ultMsgT > 1.2) {
+        t.ultMsgT = h.time;
+        h.effect({ kind: 'dmg', x: t.x, y: t.y - 3, text: '궁극기는 건물에 안 통해요', color: '#9ee8ff', life: 0.9 });
+      }
+      return false;
+    }
     if (!vulnerable(t)) {
       h.effect({ kind: 'spark', x: hx, y: hy, color: '#ffffff', life: 0.25 });
       if (!t.shieldMsgT || h.time - t.shieldMsgT > 1.2) {
@@ -167,7 +175,7 @@ const BaseMode = (function () {
     }
     if (owner && !owner.pseudo) {
       if (owner.dmgMult) dmg *= owner.dmgMult;
-      if (t.pseudo === 'struct') dmg *= B.STRUCT_DMG_MULT * (src === 'ult' ? 0.5 : 1); // 궁극기 한 방으로 타워가 녹지 않게
+      if (t.pseudo === 'struct') dmg *= B.STRUCT_DMG_MULT;
     }
     dmg = Math.max(1, Math.round(dmg));
     const actual = Math.min(dmg, t.hp);
@@ -306,12 +314,31 @@ const BaseMode = (function () {
     return { turret: a, id: a.id, team: a.team, x: a.x, y: a.y, radius: CONFIG.SKILL_FX.TURRET_BODY, get alive() { return !a.dead; } };
   }
 
+  // 미니언 밀어내기·끌어당기기 (블래스터 폭발·매그넷·가디언 돌진 등) — T초 동안 미끄러짐
+  function knock(m, dx, dy, T) {
+    if (!m || !m.alive) return;
+    const t = T > 0 ? T : 0.25;
+    m.kb = { vx: dx / t, vy: dy / t, t };
+  }
+
   function updateMinion(m, state, dt, h) {
     const M = B.MINION;
-    m.cd -= dt;
     m.fireT += dt;
     const slow = typeof m.slowFactor === 'number' ? m.slowFactor : 1;
     m.slowFactor = 1; // 스킬이 매 프레임 다시 정함
+    m.slowNow = slow; // 그림·주고받기용
+    if (m.kb) { // 밀려나는 중: 걷지도 쏘지도 않음
+      const s = Math.min(dt, m.kb.t);
+      m.x += m.kb.vx * s; m.y += m.kb.vy * s;
+      m.kb.t -= dt;
+      if (m.kb.t <= 0) m.kb = null;
+      m.vx = m.vy = 0;
+      Collision.resolveCircle(m);
+      return;
+    }
+    // 기절(가디언 돌진)·얼음(프로스트)·꽁꽁(매그넷 MAX): 못 움직이고 못 쏨
+    if (m.stunT > 0 || m.frozenT > 0 || slow <= 0.01) return;
+    m.cd -= dt * slow; // 느려지면 공격도 느려짐
     // 지금 노리는 상대가 아직 괜찮으면 그대로, 아니면 다시 고름
     let t = m.tgt;
     if (!t || !t.alive || Math.hypot(t.x - m.x, t.y - m.y) - (t.radius || 0.7) > M.aggro + 1) t = null;
@@ -439,7 +466,8 @@ const BaseMode = (function () {
     return {
       s: S.structs.map((s) => [Math.round(s.hp), s.alive ? 1 : 0, r1(s.tx), r1(s.ty), s.fireT < 0.35 ? 1 : 0]),
       m: S.minions.filter((m) => m.alive).map((m) => [m.n, m.team === 'SOLAR' ? 1 : 2, r1(m.x), r1(m.y),
-        Math.round(m.hp), Math.round(m.aim * 100) / 100, m.fireT < 0.3 ? 1 : 0, r1(m.tx || m.x), r1(m.ty || m.y), LANES.indexOf(m.lane), m.sup ? 1 : 0]),
+        Math.round(m.hp), Math.round(m.aim * 100) / 100, m.fireT < 0.3 ? 1 : 0, r1(m.tx || m.x), r1(m.ty || m.y), LANES.indexOf(m.lane), m.sup ? 1 : 0,
+        m.stunT > 0 || m.frozenT > 0 || m.slowNow <= 0.01 ? 2 : m.slowNow < 1 ? 1 : 0]), // 상태: 1 느림 · 2 멈춤
       w: r1(S.waveT),
     };
   }
@@ -465,6 +493,7 @@ const BaseMode = (function () {
       m.tx = d[7]; m.ty = d[8];
       m.lane = LANES[d[9]] || 'mid';
       m.sup = !!d[10];
+      m.fx = d[11] || 0;
       if (m.sup) { m.radius = B.SUPER.r; m.maxHp = Math.round(B.MINION.hp * B.SUPER.hp); }
       m.alive = true;
       return m;
@@ -720,6 +749,20 @@ const BaseMode = (function () {
     c.beginPath(); c.moveTo(m.x, m.y - 0.64 + bob); c.lineTo(m.x, m.y - 0.82 + bob); c.stroke();
     c.fillStyle = col;
     c.beginPath(); c.arc(m.x, m.y - 0.86 + bob, 0.07, 0, TAU); c.fill();
+    // 느려짐(파란 고리) · 멈춤(얼음 덩어리) 표시 — 스킬이 먹힌 것을 볼 수 있게
+    const fxs = m.fx !== undefined ? m.fx : (m.stunT > 0 || m.frozenT > 0 || m.slowNow <= 0.01 ? 2 : m.slowNow < 1 ? 1 : 0);
+    if (fxs === 2) {
+      c.fillStyle = 'rgba(170, 230, 255, 0.45)';
+      c.strokeStyle = 'rgba(230, 250, 255, 0.9)';
+      c.lineWidth = 0.05;
+      H.roundRect(c, m.x - 0.55, m.y - 0.8, 1.1, 1.15, 0.15); c.fill(); c.stroke();
+    } else if (fxs === 1) {
+      c.strokeStyle = 'rgba(140, 220, 255, 0.85)';
+      c.lineWidth = 0.07;
+      c.setLineDash([0.15, 0.1]);
+      c.beginPath(); c.ellipse(m.x, m.y + 0.3, 0.6, 0.24, 0, 0, TAU); c.stroke();
+      c.setLineDash([]);
+    }
     // 쏘는 빛
     if (m.fireT < 0.15 && m.tx !== undefined) {
       const k = 1 - m.fireT / 0.15;
@@ -756,7 +799,7 @@ const BaseMode = (function () {
 
   return {
     initDraw, on, start, stop, initPlayer, applyLevel, addXp, xpProgress, setLevelHook, onKnockout, noteHit,
-    targets, find, coreOpen, pushOut, damage, update, timeWinner, botGoal,
+    targets, find, coreOpen, pushOut, damage, update, timeWinner, botGoal, knock,
     encode, decode, clientTick, drawUnder, drawUnits, drawMinimap,
     state: () => S,
   };

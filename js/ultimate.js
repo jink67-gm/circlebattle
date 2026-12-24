@@ -469,7 +469,7 @@ const Ultimate = (function () {
       if (h.damage(e, dmg, owner, e.x, e.y, color, 'ult')) {
         h.effect({ kind: 'ultHit', x: e.x, y: e.y, color, life: 0.5, pid: e.id });
         const dx = e.x - u.x, dy = e.y - u.y, d = Math.hypot(dx, dy) || 1;
-        if (e.alive && !e.pseudo && u.knockback) h.knock(e, dx / d * u.knockback, dy / d * u.knockback, 0.3);
+        if (e.alive && e.pseudo !== 'struct' && u.knockback) h.knock(e, dx / d * u.knockback, dy / d * u.knockback, 0.3);
       }
     });
     (world.areas || []).forEach((a) => {

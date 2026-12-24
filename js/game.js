@@ -205,6 +205,7 @@ const Game = (function () {
     // 맵: 기지 파괴 모드는 기지전 맵, 점령 모드는 교사가 고른 맵 (모든 기기가 같은 설정 → 같은 맵)
     GameMap.use(isBaseMode() ? 'lanes' : (GameMap.MAP_NAMES[state.settings.map] ? state.settings.map : 'arena'));
     document.body.classList.toggle('base-mode', isBaseMode());
+    setUnlimitedAmmo(isBaseMode()); // 기지 파괴: 탄약 제한 없이 공격 쿨타임만
     // 기지 파괴 모드: 게임 시간이 더 김 (10 / 15 / 20분, 기본 15분) — 혼자 연습·시험 주소도
     if (isBaseMode() && CONFIG.ROOM_OPTIONS.baseMinutes.indexOf(Number(state.settings.gameMinutes)) === -1) state.settings.gameMinutes = CONFIG.BASE.MINUTES;
     if (isBaseMode() && CONFIG.ROOM_OPTIONS.baseRespawn.indexOf(Number(state.settings.respawnSeconds)) === -1) state.settings.respawnSeconds = CONFIG.BASE.RESPAWN;
@@ -644,7 +645,7 @@ const Game = (function () {
       if (!p.alive || p.inMission || p.inCapQ || p.capWait || !isFinite(c.a)) return;
       // STEP 21: 탄약 확인 (학생 기기 탄약을 교사 기기에서도 충전 속도대로 셈)
       //          명령이 한꺼번에 도착할 수 있어 반 발 정도는 봐줌. 재등장·탄약 보너스는 가득으로 돌아감
-      const reload = CHARACTERS[p.charId].attack.reloadSec;
+      const reload = reloadOf(p.charId) / (p.lvReload || 1);
       // 궁극기: 스피더 「초고속 돌파」 중에는 더 빨리 참 (학생 기기와 같은 속도로 셈)
       p.ammo = Math.min(ammoMaxOf(p.charId), p.ammo + (state.time - (p.ammoAt === undefined ? state.time : p.ammoAt)) * Ultimate.reloadMult(p) / reload);
       p.ammoAt = state.time;
@@ -1342,7 +1343,8 @@ const Game = (function () {
   // 새 STEP 3: 블래스터 폭발에 밀려남
   //   이 기기에서 움직이는 캐릭터(선생님·봇·연습 상대)는 바로, 학생 기기 캐릭터는 그 기기에 알려서 밀어냄
   function knockPlayer(p, dx, dy, T, self) {
-    if (!p || !p.alive || p.inCapQ || p.pseudo) return; // 타워·미니언은 밀리지 않음
+    if (!p || !p.alive || p.inCapQ || p.pseudo === 'struct') return; // 타워·억제기·코어는 밀리지 않음
+    if (p.pseudo === 'minion') { BaseMode.knock(p, dx, dy, T); return; } // 미니언: 밀려나고 끌려옴
     // 궁극기: 가디언 「절대 수호」 안이면 거의 밀려나지 않음
     const km = Ultimate.knockMult(p, state);
     if (km < 1) { dx *= km; dy *= km; }
@@ -2430,7 +2432,7 @@ const Game = (function () {
     if (!state.localPlayer) return;
     const ch = CHARACTERS[state.localPlayer.charId];
     btn.innerHTML = '테스트: ' + ch.name + ' ▸<br>' + ch.speed.toFixed(1) + 'm/s · 사거리 ' +
-      ch.attack.range + 'm · 충전 ' + ch.attack.reloadSec + '초';
+      ch.attack.range + 'm · ' + (isBaseMode() ? '쿨타임 ' + reloadOf(ch.id) : '충전 ' + ch.attack.reloadSec) + '초';
   }
 
   function setupCharacterTest() {
