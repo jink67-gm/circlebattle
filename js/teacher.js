@@ -32,7 +32,7 @@ const Teacher = (function () {
     { key: 'teamSize', label: '팀 크기', text: (v) => v + ' 대 ' + v, hint: '한 팀 최대 인원 (넘치는 학생은 관전)' },
     { key: 'allowDuplicateCharacters', label: '같은 캐릭터', text: (v) => (v ? '여러 명 가능' : '팀마다 한 명'), options: [true, false] },
     { key: 'specialsEnabled', label: '특수기', text: (v) => (v ? '사용' : '사용 안 함'), options: [true, false] },
-    { key: 'respawnSeconds', label: '재등장 시간', text: (v) => v + '초' },
+    { key: 'respawnSeconds', label: '재등장 시간', text: (v) => v + '초', hint: '기지 파괴: 레벨 1마다 +' + CONFIG.BASE.RESPAWN_PER_LV + '초' },
     { key: 'teacherRole', label: '선생님', text: (v) => (v === 'play' ? '함께 참가' : '관전 (TV 화면)'), options: ['spectate', 'play'] },
     { key: 'fillWithBots', label: '빈자리 채우기', text: (v) => (v ? '봇으로 인원 맞춤' : '채우지 않음'), options: [true, false] },
   ];
@@ -118,6 +118,9 @@ const Teacher = (function () {
     // 게임 시간: 기지 파괴 모드는 더 긴 시간 (10 / 15 / 20분)
     if (f.key === 'gameMinutes' && s && s.mode === 'base') return CONFIG.ROOM_OPTIONS.baseMinutes;
     if (f.key === 'gameMinutes' && !s) return CONFIG.ROOM_OPTIONS.gameMinutes.concat(CONFIG.ROOM_OPTIONS.baseMinutes);
+    // 재등장 시간: 기지 파괴 모드는 더 김 (6 / 8 / 10초 + 레벨마다 조금씩)
+    if (f.key === 'respawnSeconds' && s && s.mode === 'base') return CONFIG.ROOM_OPTIONS.baseRespawn;
+    if (f.key === 'respawnSeconds' && !s) return CONFIG.ROOM_OPTIONS.respawnSeconds.concat(CONFIG.ROOM_OPTIONS.baseRespawn);
     return f.options || CONFIG.ROOM_OPTIONS[f.key];
   }
 
@@ -132,6 +135,9 @@ const Teacher = (function () {
     // 저장해 둔 시간이 지금 모드에 없으면 그 모드의 기본 시간으로
     if (optionsFor({ key: 'gameMinutes' }, settings).indexOf(settings.gameMinutes) === -1) {
       settings.gameMinutes = settings.mode === 'base' ? CONFIG.BASE.MINUTES : CONFIG.ROOM_DEFAULTS.gameMinutes;
+    }
+    if (optionsFor({ key: 'respawnSeconds' }, settings).indexOf(settings.respawnSeconds) === -1) {
+      settings.respawnSeconds = settings.mode === 'base' ? CONFIG.BASE.RESPAWN : CONFIG.ROOM_DEFAULTS.respawnSeconds;
     }
     FIELDS.forEach((f) => {
       if (!fieldShown(f, settings)) return; // 모드에 맞지 않는 설정은 숨김
@@ -209,7 +215,7 @@ const Teacher = (function () {
         s.teamSize + ' 대 ' + s.teamSize,
         s.allowDuplicateCharacters ? '같은 캐릭터 여러 명' : '같은 캐릭터 팀마다 한 명',
         s.specialsEnabled ? '특수기 사용' : '특수기 없음',
-        '재등장 ' + s.respawnSeconds + '초',
+        '재등장 ' + s.respawnSeconds + '초+레벨',
         s.teacherRole === 'play' ? '선생님 참가' : '선생님 관전',
       ].join(' · ');
     }

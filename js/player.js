@@ -96,6 +96,7 @@ const Player = (function () {
     if (p.hp > 0) return false;
     p.alive = false;
     p.respawnTimer = respawnSec;
+    p.respawnTotal = respawnSec; // 재등장 막대 (기지 파괴 모드는 사람마다 다를 수 있음)
     p.vx = p.vy = 0;
     p.shieldHp = p.shieldTimer = p.boostTimer = 0; // 보너스 효과는 사라짐
     p.chillTimer = 0; p.slowFactor = 1;            // 수정 STEP 5: 남은 둔화도 사라짐

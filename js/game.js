@@ -207,6 +207,7 @@ const Game = (function () {
     document.body.classList.toggle('base-mode', isBaseMode());
     // 기지 파괴 모드: 게임 시간이 더 김 (10 / 15 / 20분, 기본 15분) — 혼자 연습·시험 주소도
     if (isBaseMode() && CONFIG.ROOM_OPTIONS.baseMinutes.indexOf(Number(state.settings.gameMinutes)) === -1) state.settings.gameMinutes = CONFIG.BASE.MINUTES;
+    if (isBaseMode() && CONFIG.ROOM_OPTIONS.baseRespawn.indexOf(Number(state.settings.respawnSeconds)) === -1) state.settings.respawnSeconds = CONFIG.BASE.RESPAWN;
     UI.setMode(state.settings.mode, isBaseMode());
 
     // 빠른 시험 (?quick=1): 1분 경기, 목표 10점, 5초마다 점수
@@ -2098,7 +2099,7 @@ const Game = (function () {
       owner.stats.damage += Math.min(damage, target.hp);
     }
     const hpBefore = target.hp;
-    const knockedOut = Player.takeDamage(target, damage, state.settings.respawnSeconds);
+    const knockedOut = Player.takeDamage(target, damage, respawnFor(target));
     // 궁극기 게이지: 실제로 들어간 피해만 (블래스터 준 피해 · 가디언 받은 피해 · 스피더 명중 · 엔지니어 터렛)
     Ultimate.onDamage(owner, target, hpBefore - target.hp, src || null, state.time);
     if (knockedOut) {
@@ -2109,6 +2110,13 @@ const Game = (function () {
       onKnockout(target);
     }
     return true;
+  }
+
+  // 재등장까지 걸리는 시간: 교사 설정 (기지 파괴 모드는 레벨이 높을수록 조금 더 김)
+  function respawnFor(p) {
+    const base = state.settings.respawnSeconds;
+    if (!isBaseMode()) return base;
+    return Math.round((base + CONFIG.BASE.RESPAWN_PER_LV * ((p.lvl || 1) - 1)) * 10) / 10;
   }
 
   // ---------------- 짧은 효과 ----------------

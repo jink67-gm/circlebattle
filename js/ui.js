@@ -182,7 +182,7 @@ const UI = (function () {
       updatePortrait(state.localPlayer);
       buildAmmoPips(ammoMaxOf(state.localPlayer.charId));
       updateAmmo(state.localPlayer.ammo);
-      updateRespawn(state.localPlayer, state.settings.respawnSeconds);
+      updateRespawn(state.localPlayer, Math.max(state.settings.respawnSeconds, state.localPlayer.respawnTotal || 0, state.localPlayer.respawnTimer || 0));
       updateEnergy(state.localPlayer);
       updateEnergyCost(state.localPlayer, state.specialPreview);
       updateUlt(state.localPlayer);
