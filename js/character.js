@@ -855,9 +855,9 @@ const CharacterRenderer = (function () {
       speeder:  { foot: [165, 365], muzzle: [352, 278], dir: 0.08,  head: [182, 172, 108] },
       engineer: { foot: [170, 375], muzzle: [345, 252], dir: -0.4,  head: [186, 170, 112] },
       frost:    { foot: [150, 382], muzzle: [418, 215], dir: -0.45, head: [142, 178, 106] },
-      magnet:   { foot: [158, 374], muzzle: [340, 290], dir: 0,     head: [149, 184, 102] },
-      bomber:   { foot: [158, 374], muzzle: [279, 279], dir: -0.2,  head: [153, 191, 100] },
-      ranger:   { foot: [156, 374], muzzle: [385, 281], dir: -0.06, head: [147, 188, 97] },
+      magnet:   { foot: [148, 389], muzzle: [350, 290], dir: 0, head: [140, 194, 96] },
+      bomber:   { foot: [149, 391], muzzle: [258, 245], dir: -0.2, head: [142, 201, 94] },
+      ranger:   { foot: [142, 393], muzzle: [387, 285], dir: -0.07, head: [133, 203, 89] },
     },
   };
   const spriteImgs = {}; // charId → { img, state: 'loading' | 'ok' | 'fail', geo }
