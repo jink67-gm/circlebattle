@@ -452,7 +452,7 @@ const Lobby = (function () {
     const mm = room.settings && room.settings.mode === 'mission';
     el.modeBtn.hidden = !room.settings;
     const bm = room.settings && room.settings.mode === 'base';
-    el.modeBtn.textContent = (bm ? '🏰 기지 파괴 (LoL)' : mm ? '🎮 미션 모드 (문제 없이)' : '🧮 수학 모드') + (room.mode === 'practice' ? ' ⇄' : '');
+    el.modeBtn.textContent = (bm ? '🏰 기지 파괴' : mm ? '🎮 미션 모드 (문제 없이)' : '🧮 수학 모드') + (room.mode === 'practice' ? ' ⇄' : '');
     el.modeBtn.disabled = room.mode !== 'practice';
     el.modeBtn.classList.toggle('mission', mm);
 

@@ -17,7 +17,7 @@ const Teacher = (function () {
   const STORE_KEY = 'circleBattle.teacherSettings';
 
   // 설정 화면에 보일 항목 (순서대로)
-  const MODE_NAME = { math: '수학 모드', mission: '미션 모드 (문제 없이)', base: '기지 파괴 (LoL)' };
+  const MODE_NAME = { math: '수학 모드', mission: '미션 모드 (문제 없이)', base: '기지 파괴' };
   const FIELDS = [
     { key: 'mode', label: '게임 모드', text: (v) => MODE_NAME[v],
       hint: '수학·미션: 점령지역 점수 대결 / 기지 파괴: 큰 맵에서 타워를 부수고 상대 코어 파괴 (경험치로 레벨 업)' },
@@ -191,7 +191,7 @@ const Teacher = (function () {
     if (s.mode === 'base') {
       const math = s.baseTerminal !== 'task';
       return [
-        '기지 파괴 (LoL)',
+        '기지 파괴',
         s.gameMinutes + '분',
         '터미널 ' + (math ? '수학 문제 · 난이도 ' + diff + ' · 원주율 ' + (s.pi || CONFIG.ROOM_DEFAULTS.pi) : '미니게임'),
         '터미널 ' + s.missionLimit + '번',

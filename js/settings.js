@@ -327,7 +327,7 @@ const Settings = (function () {
     const C = CONFIG.CAPTURE;
     const bm = s.settings.mode === 'base';
     const BB = CONFIG.BASE;
-    const baseRules = '<div class="help-box wide"><h3>규칙 한눈에 <small>기지 파괴 (LoL)</small></h3>' +
+    const baseRules = '<div class="help-box wide"><h3>규칙 한눈에 <small>기지 파괴</small></h3>' +
       '<div class="hr"><b>승리</b><span>상대 <em>코어</em>를 부수면 승리 · 코어는 그 팀 <em>타워를 1개 이상</em> 부숴야 공격할 수 있어요<br>' +
         '시간이 끝나면: 타워를 더 많이 부순 팀 → 같으면 남은 기지 체력이 많은 팀</span></div>' +
       '<div class="hr"><b>길과 미니언</b><span>위·가운데·아래 3개 길. ' + BB.WAVE_SEC + '초마다 길마다 미니언 ' + BB.WAVE_SIZE +
