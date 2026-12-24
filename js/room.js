@@ -102,6 +102,7 @@ const HostRoom = (function () {
 
       setCharacter(charId) {
         if (!CHARACTERS[charId]) return;
+        if (teacher.charId !== charId) teacher.charAt = Date.now();
         teacher.charId = charId;
         notify();
       },
@@ -113,7 +114,7 @@ const HostRoom = (function () {
         const s = {
           id: opts.id || 'st-' + Date.now().toString(36) + '-' + (students.length + 1),
           nick, charId: charId || CHARACTER_ORDER[Math.floor(Math.random() * CHARACTER_ORDER.length)],
-          kind: 'student', team: TeamPlanner.teamForNewcomer(all),
+          kind: 'student', team: TeamPlanner.teamForNewcomer(all), charAt: Date.now(),
         };
         if (opts.net) s.net = true;   // 다른 기기에서 들어온 학생
         students.push(s);
@@ -126,7 +127,14 @@ const HostRoom = (function () {
         const s = room.findStudent(id);
         if (!s) return;
         let changed = false;
-        Object.keys(fields).forEach((k) => { if (s[k] !== fields[k]) { s[k] = fields[k]; changed = true; } });
+        Object.keys(fields).forEach((k) => {
+          if (s[k] === fields[k]) return;
+          // 같은 캐릭터 금지: 선생님 기기가 바꿔 둔 캐릭터(s.forced)를 그 학생 기기가 받아 적을 때까지는 예전 값으로 되돌리지 않음
+          if (k === 'charId' && s.forced && fields.charId === s.forcedFrom) return;
+          if (k === 'charId') { s.charAt = Date.now(); s.forced = null; s.forcedFrom = null; }
+          s[k] = fields[k];
+          changed = true;
+        });
         if (changed) notify();
       },
       // STEP 16: 데이터베이스에서 빈 방 번호를 받으면 바꿈
@@ -243,7 +251,33 @@ const HostRoom = (function () {
       subscribe(fn) { listeners.push(fn); },
       leave() { listeners.length = 0; students = []; },
     };
-    function notify() { listeners.forEach((fn) => fn(room)); }
+    // 교실 피드백: 「같은 캐릭터 팀마다 한 명」인데 팀 섞기·팀 옮기기·동시에 고르기로 같은 팀에 같은 캐릭터가 생김
+    //   → 대기방이 바뀔 때마다 정리: 그 캐릭터를 먼저 고른 사람은 그대로, 나중 사람은 남은 캐릭터로 (학생 기기에도 알려 줌)
+    function fixDuplicates() {
+      if (room.settings.allowDuplicateCharacters) return false;
+      let changed = false;
+      ['SOLAR', 'LUNAR'].forEach((t) => {
+        const team = room.players().filter((p) => p.team === t)
+          .sort((a, b) => (a.kind === 'teacher' ? -1 : b.kind === 'teacher' ? 1 : (a.charAt || 0) - (b.charAt || 0)));
+        const used = [];
+        team.forEach((p) => {
+          if (used.indexOf(p.charId) === -1) { used.push(p.charId); return; }
+          const free = CHARACTER_ORDER.filter((c) => used.indexOf(c) === -1 && !team.some((o) => o !== p && o.charId === c));
+          const pick = free.length ? free[Math.floor(Math.random() * free.length)] : p.charId;
+          if (pick === p.charId) return;
+          if (p.kind === 'student') { p.forcedFrom = p.charId; p.forced = pick; }
+          p.charId = pick;
+          p.charAt = Date.now();
+          used.push(pick);
+          changed = true;
+        });
+      });
+      return changed;
+    }
+    function notify() {
+      fixDuplicates();
+      listeners.forEach((fn) => fn(room));
+    }
     return room;
   }
 

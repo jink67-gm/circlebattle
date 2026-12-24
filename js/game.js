@@ -205,7 +205,7 @@ const Game = (function () {
     // 맵: 기지 파괴 모드는 기지전 맵, 점령 모드는 교사가 고른 맵 (모든 기기가 같은 설정 → 같은 맵)
     GameMap.use(isBaseMode() ? 'lanes' : (GameMap.MAP_NAMES[state.settings.map] ? state.settings.map : 'arena'));
     document.body.classList.toggle('base-mode', isBaseMode());
-    UI.setMode(isBaseMode() ? (state.settings.baseTerminal === 'task' ? 'mission' : 'math') : state.settings.mode, isBaseMode());
+    UI.setMode(state.settings.mode, isBaseMode());
 
     // 빠른 시험 (?quick=1): 1분 경기, 목표 10점, 5초마다 점수
     if (params.get('quick') === '1') {
@@ -723,7 +723,7 @@ const Game = (function () {
   function isMissionMode() { return state.settings.mode === 'mission'; }
   function isBaseMode() { return state.settings.mode === 'base'; }
   // 터미널에서 미니게임을 하는지 (미션 모드, 또는 기지 파괴 모드의 「미니게임」 터미널)
-  function taskTerminal() { return isMissionMode() || (isBaseMode() && state.settings.baseTerminal === 'task'); }
+  function taskTerminal() { return isMissionMode(); }
   // 탄·스킬·궁극기가 맞힐 수 있는 모든 상대 (기지 파괴 모드는 타워·미니언도)
   function allTargets() { return BaseMode.on() ? state.players.concat(BaseMode.targets()) : state.players; }
   function worldWithTargets() {
@@ -893,7 +893,7 @@ const Game = (function () {
 
   function saveRecords(winner, reason) {
     const records = state.players.map(Results.recordOf);
-    if (taskTerminal()) return records; // 미션 모드·미니게임 터미널: 수학 문제가 없으므로 학습 결과에 남기지 않음
+    if (taskTerminal() || isBaseMode()) return records; // 미션 모드·기지 파괴: 수학 문제가 없으므로 학습 결과에 남기지 않음
     const room = typeof Lobby !== 'undefined' && Lobby.room();
     Results.saveMatch({
       id: state.matchId, room: room && room.code ? room.code : '', winner, reason,
@@ -905,7 +905,7 @@ const Game = (function () {
 
   function showRecords() {
     const r = state.result;
-    Results.setMode(taskTerminal() ? 'mission' : 'math', isBaseMode());
+    Results.setMode(taskTerminal() || isBaseMode() ? 'mission' : 'math', isBaseMode());
     let records = null;
     if (isTeacherDevice()) {
       records = saveRecords(r.winner, r.reason);
@@ -1246,6 +1246,11 @@ const Game = (function () {
         if (mv > 0.1) knockPlayer(target, dx / d * mv, dy / d * mv, 0.2);
       }
       burst(ev, target); // 봄버 폭탄: 둘레도 펑
+      // 캐릭터마다 다른 맞는 효과 (모든 기기에 보임)
+      if (applied && !ev.fromTurret && !ev.fromDrone) {
+        const ang = owner ? Math.atan2(target.y - owner.y, target.x - owner.x) : 0;
+        addEffect({ kind: 'impact', x: ev.x, y: ev.y, angle: ang, text: ev.charId, life: ev.charId === 'ranger' || ev.charId === 'blaster' ? 0.4 : 0.32 });
+      }
       // 기본 공격을 맞히면 +3⚡ (터렛 탄은 제외)
       if (applied && owner && !ev.fromTurret) Player.addEnergy(owner, CONFIG.ENERGY.ON_HIT);
       if (applied && owner && owner.isLocal) hitFeel(ev.charId, dmg); // STEP 17: 명중 (+ 캐릭터별 맞는 소리 · 화면 살짝 흔들림)

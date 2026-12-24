@@ -73,6 +73,7 @@ const Renderer = (function () {
     SkillFx.init(helpers);
     Ultimate.initDraw(helpers); // 얼음 덩어리 글자
     ArenaArt.init(helpers);
+    AttackFx.init(helpers);
     BaseMode.initDraw(helpers);
     CharacterRenderer.init(helpers); // 캐릭터 리디자인: 2등신 아레나 캐릭터 (character.js)
     resize();
@@ -133,6 +134,7 @@ const Renderer = (function () {
     SkillFx.setLite(liteFx);
     CharacterRenderer.setLite(liteFx);
     Ultimate.setLite(liteFx); // 궁극기 파티클도 빠르게 모드에서는 적게
+    AttackFx.setLite(liteFx);
     view.w = window.innerWidth;
     view.h = window.innerHeight;
 
@@ -954,6 +956,7 @@ const Renderer = (function () {
     // 그림자
     c.fillStyle = 'rgba(0, 0, 0, 0.35)';
     c.beginPath(); c.ellipse(b.x, b.y, b.size * (1.1 - 0.3 * z / H), b.size * 0.5, 0, 0, Math.PI * 2); c.fill();
+    AttackFx.shellTrail(c, b, z); // 연기 꼬리 + 빛
     // 포탄
     c.fillStyle = team.color;
     c.beginPath(); c.arc(b.x, b.y - z, b.size, 0, Math.PI * 2); c.fill();
@@ -1013,6 +1016,10 @@ const Renderer = (function () {
         c.beginPath(); c.arc(b.originX + Math.cos(a2) * b.traveled, b.originY + Math.sin(a2) * b.traveled, 0.07, 0, Math.PI * 2); c.fill();
       }
       c.restore();
+    } else if (b.shape === 'wave' && AttackFx.drawWave(c, b, team)) {
+      // 가디언 금빛 충격파 (attackfx.js)
+    } else if (b.shape !== 'wave' && AttackFx.drawShot(c, b, team)) {
+      // 캐릭터마다 다른 탄 모양 (attackfx.js)
     } else if (b.shape === 'wave') {
       // 부채꼴 충격파: 중심에서 퍼져 나가는 두꺼운 호
       const half = b.spread / 2;
@@ -1247,6 +1254,7 @@ const Renderer = (function () {
     if (SkillFx.drawEffect(c, e)) return; // 새 STEP 3: 스킬·존 효과
     if (Ultimate.drawEffect(c, e)) return; // 궁극기 효과 (쓰는 순간·맞음·READY)
     const k = e.age / e.life; // 0 → 1
+    if (e.kind === 'impact') { AttackFx.drawImpact(c, e); return; } // 캐릭터마다 다른 맞는 효과
     if (e.kind === 'spark') {
       // 부딪힌 자리에서 퍼지는 고리 + 작은 조각 4개
       const R = (e.big ? 0.9 : 0.55) * (0.3 + k);

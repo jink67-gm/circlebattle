@@ -155,6 +155,7 @@ const NetworkRoom = (function () {
     let checkTimer = null;
     let match = null;
     const myRef = base.child('players/' + myId);
+    let lastPick = 0; // 내가 마지막으로 캐릭터를 고른 시각
 
     const room = {
       code,
@@ -186,6 +187,7 @@ const NetworkRoom = (function () {
       setCharacter(charId) {
         if (!CHARACTERS[charId]) return;
         myChar = charId;
+        lastPick = Date.now();
         try { localStorage.setItem(CHAR_KEY, charId); } catch (e) { /* 무시 */ }
         myRef.update({ charId });
         notify();
@@ -256,6 +258,15 @@ const NetworkRoom = (function () {
     });
     listen(base.child('roster'), 'value', (s) => {
       roster = Net.toArray(s.val());
+      // 같은 캐릭터 금지: 선생님 기기가 내 캐릭터를 바꿨으면 받아들임 (방금 내가 고른 것은 잠깐 기다림)
+      const mine = roster.find((p) => p && p.id === myId);
+      if (mine && mine.forced && mine.charId !== myChar && Date.now() - lastPick > 1500 && CHARACTERS[mine.charId]) {
+        const from = myChar;
+        myChar = mine.charId;
+        try { localStorage.setItem(CHAR_KEY, myChar); } catch (e) { /* 무시 */ }
+        myRef.update({ charId: myChar });
+        if (room.onForcedChar) room.onForcedChar(from, myChar);
+      }
       notify();
     });
     listen(base.child('match'), 'value', (s) => {
@@ -402,6 +413,7 @@ const HostNet = (function () {
         if (closed) return;
         const roster = room.players().map((p) => clean({
           id: p.id, nick: p.nick, team: p.team, charId: p.charId, kind: p.kind, test: p.test ? true : null,
+          forced: p.forced ? true : null, // 같은 캐릭터 금지로 선생님 기기가 바꾼 캐릭터
         }));
         const me = room.me();
         base.update({

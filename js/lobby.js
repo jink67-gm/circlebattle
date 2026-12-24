@@ -163,6 +163,21 @@ const Lobby = (function () {
     }
   }
 
+  // 대기방 위쪽에 잠깐 뜨는 안내
+  let noteTimer = null;
+  function lobbyNote(msg) {
+    let n = document.getElementById('lobby-note');
+    if (!n) {
+      n = document.createElement('div');
+      n.id = 'lobby-note';
+      document.getElementById('lobby-screen').appendChild(n);
+    }
+    n.textContent = msg;
+    n.hidden = false;
+    clearTimeout(noteTimer);
+    noteTimer = setTimeout(() => { n.hidden = true; }, 4500);
+  }
+
   function say(msg, kind) {
     el.titleMsg.textContent = msg;
     el.titleMsg.className = kind || 'warn';
@@ -266,6 +281,8 @@ const Lobby = (function () {
     room.notifyNet = render;               // 교사 기기 연결 상태가 바뀌면 다시 그림
     if (r.isNetwork) {
       r.onMatch = onNetMatch;
+      // 같은 팀에 같은 캐릭터가 있어서 선생님 기기가 내 캐릭터를 바꿈
+      r.onForcedChar = (from, to) => lobbyNote('같은 팀에 ' + CHARACTERS[from].name + '이(가) 이미 있어서 ' + CHARACTERS[to].name + '(으)로 바뀌었어요 · 다른 캐릭터를 골라도 돼요');
       r.onClosed = onRoomClosed;
     }
     GameState.change(STATES.LOBBY);

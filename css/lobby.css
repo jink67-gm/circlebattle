@@ -502,3 +502,8 @@ body[data-state="TEACHER_LOGIN"] #teacher-screen { display: flex; }
 @media (max-height: 560px) {
   .char-card .cc-tag { display: none; }
 }
+/* 대기방 안내 (같은 캐릭터가 바뀌었을 때 등) */
+#lobby-note { position: fixed; left: 50%; top: 64px; transform: translateX(-50%); z-index: 20;
+  padding: 8px 16px; border-radius: 12px; background: rgba(13, 17, 48, 0.95); border: 2px solid #ffd84d;
+  color: #ffe9a8; font-size: 15px; max-width: 90vw; text-align: center; }
+#lobby-note[hidden] { display: none; }

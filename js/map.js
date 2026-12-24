@@ -194,14 +194,8 @@ const GameMap = (function () {
     ]).concat(col([
       { x: 53.5, y: 27.4, w: 5, h: 1.6 },     // 가운데 강 (위)
     ]));
-    const terminals = [
-      { id: 'T1', side: 'SOLAR', x: 4,     y: 18,     kind: 'back' },
-      { id: 'T2', side: 'SOLAR', x: 4,     y: H - 18, kind: 'back' },
-      { id: 'T3', side: 'LUNAR', x: W - 4, y: 18,     kind: 'back' },
-      { id: 'T4', side: 'LUNAR', x: W - 4, y: H - 18, kind: 'back' },
-      { id: 'T5', side: null,    x: W / 2, y: 22,     kind: 'center' },   // 정글 가운데 (공용)
-      { id: 'T6', side: null,    x: W / 2, y: H - 22, kind: 'center' },
-    ];
+    // 교실 피드백: 기지 파괴 모드는 터미널(미션) 없이 — 미니언·상대를 쓰러뜨려 레벨 업
+    const terminals = [];
     // 타워·코어 (기지 파괴 모드) — lane: 지키는 길
     const structures = [
       { id: 'S1', team: 'SOLAR', kind: 'tower', lane: 'top', x: 30, y: 8 },

@@ -179,7 +179,7 @@ const Results = (function () {
     const tile = (icon, label, value, sub) => '<div class="rr-tile"><span class="rr-icon">' + icon + '</span>' +
       '<span class="rr-label">' + label + '</span><b>' + value + '</b>' + (sub ? '<small>' + sub + '</small>' : '') + '</div>';
     let html = '<div class="rr-head">내 기록 · ' + (baseMode ? '기지 파괴' : '미션 모드') + '</div><div class="rr-grid' + (rec.partial ? ' partial' : '') + '">' +
-      tile('🎮', '미션 성공', (st.taskOk | 0) + '번', st.tasks ? (st.tasks | 0) + '번 도전' : '');
+      (baseMode ? tile('⚔️', '쓰러뜨림', (st.knockouts | 0) + '번', '') : tile('🎮', '미션 성공', (st.taskOk | 0) + '번', st.tasks ? (st.tasks | 0) + '번 도전' : ''));
     if (!rec.partial && baseMode) html += baseTiles(tile, rec, st);
     else if (!rec.partial) {
       html += tile('⭕', '점령 기여', r1(st.capture) + '㎡', '') +
@@ -207,10 +207,11 @@ const Results = (function () {
     if (!box) return;
     const people = records.filter((r) => r.kind !== 'bot');
     if (missionMode) {
-      const sum = (t) => people.filter((r) => r.team === t).reduce((n, r) => n + ((r.st && r.st.taskOk) | 0), 0);
-      const line = (t) => '<div class="rr-team ' + t.toLowerCase() + '"><span>' + CONFIG.TEAMS[t].name + '</span> 미션 성공 <b>' + sum(t) + '번</b></div>';
+      const key = baseMode ? 'towers' : 'taskOk';
+      const sum = (t) => people.filter((r) => r.team === t).reduce((n, r) => n + ((r.st && r.st[key]) | 0), 0);
+      const line = (t) => '<div class="rr-team ' + t.toLowerCase() + '"><span>' + CONFIG.TEAMS[t].name + '</span> ' + (baseMode ? '부순 타워' : '미션 성공') + ' <b>' + sum(t) + (baseMode ? '개' : '번') + '</b></div>';
       box.innerHTML = '<div class="rr-head">우리 반 · ' + (baseMode ? '기지 파괴' : '미션 모드') + '</div><div class="rr-class">' + line('SOLAR') + line('LUNAR') + '</div>' +
-        '<div class="rr-cats">미션 모드는 수학 문제가 없어서 학습 결과에 기록하지 않아요</div>';
+        '<div class="rr-cats">' + (baseMode ? '기지 파괴' : '미션 모드') + '는 수학 문제가 없어서 학습 결과에 기록하지 않아요</div>';
       return;
     }
     const team = (t) => summarize([].concat(...people.filter((r) => r.team === t).map((r) => r.ms || [])));

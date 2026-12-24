@@ -74,7 +74,6 @@ const CONFIG = {
     mode: 'math',                 // 게임 모드: 'math' 수학 모드(문제 풀기) / 'mission' 미션 모드(문제 없이 미니게임)
                                   //           'base' 기지 파괴 모드 (기지전 맵 · 타워·코어·미니언 · 경험치로 레벨 업)
     map: 'arena',                 // 점령 모드의 맵: 'arena' 에너지 경기장 / 'fort' 요새 (기지 파괴 모드는 기지전 맵)
-    baseTerminal: 'math',         // 기지 파괴 모드의 터미널: 'math' 수학 문제 / 'task' 미니게임
     gameMinutes: 8,               // 5 / 8 / 10
     targetScore: 30,              // 20 / 30 / 40
     difficulty: 'normal',         // 'easy' / 'normal' / 'hard'
@@ -93,7 +92,6 @@ const CONFIG = {
   ROOM_OPTIONS: {
     mode: ['math', 'mission', 'base'],
     map: ['arena', 'fort'],
-    baseTerminal: ['math', 'task'],
     gameMinutes: [5, 8, 10, 12],
     targetScore: [20, 30, 40],
     difficulty: ['easy', 'normal', 'hard'],
@@ -203,15 +201,16 @@ const CONFIG = {
     SKILL_AT: [2, 4, 6],   // 스킬 LEVEL 1·2·3 이 되는 캐릭터 레벨
     HP_PER_LV: 0.06,
     DMG_PER_LV: 0.05,
+    // 교실 피드백: 미션(터미널) 없이 — 미니언이나 상대를 쓰러뜨려야 경험치 (가만히 있으면 안 오름)
     XP: {
-      PER_SEC: 1,          // 살아 있으면 1초에
-      MINION: 12,          // 미니언 쓰러뜨림 (마지막 한 방)
-      MINION_NEAR: 5,      // 가까이(9m) 있던 우리 팀
-      KNOCKOUT: 45,        // 상대 캐릭터 쓰러뜨림
+      PER_SEC: 0,          // 살아 있기만 해서는 경험치 없음
+      MINION: 15,          // 미니언 쓰러뜨림 (마지막 한 방)
+      MINION_NEAR: 6,      // 가까이(9m) 있던 우리 팀
+      KNOCKOUT: 50,        // 상대 캐릭터 쓰러뜨림
       ASSIST: 20,          // 4초 안에 함께 맞힌 우리 팀
       TOWER: 60,           // 타워를 부수면 우리 팀 모두
-      TERMINAL: 60,        // 터미널 문제·미션 성공
-      TERMINAL_TRY: 15,    // 틀려도(참여)
+      TERMINAL: 0,         // (기지 파괴 모드에는 터미널이 없음)
+      TERMINAL_TRY: 0,
     },
   },
 
