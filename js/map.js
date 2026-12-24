@@ -202,10 +202,17 @@ const GameMap = (function () {
       { id: 'S2', team: 'SOLAR', kind: 'tower', lane: 'mid', x: 33, y: 30 },
       { id: 'S3', team: 'SOLAR', kind: 'tower', lane: 'bot', x: 30, y: H - 8 },
       { id: 'S4', team: 'SOLAR', kind: 'core',  lane: null,  x: 10, y: 30 },
+      // 억제기: 길마다 기지 가까이 하나 — 그 길 타워를 부숴야 공격 가능, 억제기를 하나라도 부숴야 코어 공격 가능
+      { id: 'S5', team: 'SOLAR', kind: 'inhib', lane: 'top', x: 15.6, y: 19 },
+      { id: 'S6', team: 'SOLAR', kind: 'inhib', lane: 'mid', x: 20, y: 30 },
+      { id: 'S7', team: 'SOLAR', kind: 'inhib', lane: 'bot', x: 15.6, y: H - 19 },
       { id: 'L1', team: 'LUNAR', kind: 'tower', lane: 'top', x: W - 30, y: 8 },
       { id: 'L2', team: 'LUNAR', kind: 'tower', lane: 'mid', x: W - 33, y: 30 },
       { id: 'L3', team: 'LUNAR', kind: 'tower', lane: 'bot', x: W - 30, y: H - 8 },
       { id: 'L4', team: 'LUNAR', kind: 'core',  lane: null,  x: W - 10, y: 30 },
+      { id: 'L5', team: 'LUNAR', kind: 'inhib', lane: 'top', x: W - 15.6, y: 19 },
+      { id: 'L6', team: 'LUNAR', kind: 'inhib', lane: 'mid', x: W - 20, y: 30 },
+      { id: 'L7', team: 'LUNAR', kind: 'inhib', lane: 'bot', x: W - 15.6, y: H - 19 },
     ];
     // 미니언이 걷는 길 (SOLAR 쪽에서 출발 · LUNAR 는 좌우를 뒤집어 거꾸로)
     const lanePaths = {

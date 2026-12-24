@@ -33,16 +33,18 @@ const BaseMode = (function () {
       waveT: B.FIRST_WAVE_SEC,
       nextId: 1,
     };
-    state.targetScore = 3; // 점수 = 부순 상대 타워 수 (점수판 막대)
+    state.targetScore = 6; // 점수 = 부순 상대 타워·억제기 수 (점수판 막대)
     state.players.forEach(initPlayer);
   }
   function stop() { S = null; }
 
   function makeStruct(s) {
-    const C = s.kind === 'core' ? B.CORE : B.TOWER;
+    const C = CFG(s.kind);
     return { pseudo: 'struct', id: 'st-' + s.id, team: s.team, kind: s.kind, lane: s.lane, x: s.x, y: s.y,
       radius: C.r, hp: C.hp, maxHp: C.hp, alive: true, cd: 1, fireT: 9, tx: s.x, ty: s.y, hitFlash: 0, vx: 0, vy: 0, stats: {} };
   }
+
+  function CFG(kind) { return kind === 'core' ? B.CORE : kind === 'inhib' ? B.INHIB : B.TOWER; }
 
   function initPlayer(p) {
     p.lvl = 1;
@@ -109,8 +111,15 @@ const BaseMode = (function () {
     if (!S || typeof id !== 'string') return null;
     return S.structs.find((s) => s.id === id) || S.minions.find((m) => m.id === id) || null;
   }
-  function coreOpen(team) { return !!S && S.structs.some((s) => s.team === team && s.kind === 'tower' && !s.alive); }
-  function vulnerable(s) { return s.pseudo !== 'struct' || s.kind !== 'core' || coreOpen(s.team); }
+  // 코어: 그 팀 억제기를 하나라도 부숴야 / 억제기: 같은 길 타워를 부숴야
+  function coreOpen(team) { return !!S && S.structs.some((s) => s.team === team && s.kind === 'inhib' && !s.alive); }
+  function inhibOpen(s) { return !!S && S.structs.some((o) => o.team === s.team && o.kind === 'tower' && o.lane === s.lane && !o.alive); }
+  function vulnerable(s) {
+    if (s.pseudo !== 'struct') return true;
+    if (s.kind === 'core') return coreOpen(s.team);
+    if (s.kind === 'inhib') return inhibOpen(s);
+    return true;
+  }
 
   // 타워·코어 둘레에서 밀어냄 (collision.js resolveCircle 이 부름) — 모든 기기
   function pushOut(e) {
@@ -140,7 +149,7 @@ const BaseMode = (function () {
       h.effect({ kind: 'spark', x: hx, y: hy, color: '#ffffff', life: 0.25 });
       if (!t.shieldMsgT || h.time - t.shieldMsgT > 1.2) {
         t.shieldMsgT = h.time;
-        h.effect({ kind: 'dmg', x: t.x, y: t.y - 3, text: '보호 · 타워를 먼저!', color: '#9ee8ff', life: 0.9 });
+        h.effect({ kind: 'dmg', x: t.x, y: t.y - 3, text: t.kind === 'core' ? '보호 · 억제기를 먼저!' : '보호 · 이 길 타워를 먼저!', color: '#9ee8ff', life: 0.9 });
       }
       return false;
     }
@@ -196,8 +205,13 @@ const BaseMode = (function () {
     if (owner && !owner.pseudo) owner.stats.towers = (owner.stats.towers || 0) + 1;
     h.players.forEach((p) => { if (p.team === foe) addXp(p, B.XP.TOWER); });
     const laneName = { top: '위', mid: '가운데', bot: '아래' }[t.lane] || '';
-    h.uiAll('showToast', CONFIG.TEAMS[foe].name + '팀이 ' + laneName + ' 타워를 부쉈어요!',
-      CONFIG.TEAMS[t.team].name + ' 코어가 이제 공격받을 수 있어요 · ' + CONFIG.TEAMS[foe].name + '팀 모두 +' + B.XP.TOWER + ' XP', CONFIG.TEAMS[foe].color, 3200);
+    if (t.kind === 'inhib') {
+      h.uiAll('showToast', CONFIG.TEAMS[foe].name + '팀이 ' + laneName + ' 억제기를 부쉈어요!',
+        CONFIG.TEAMS[t.team].name + ' 코어가 이제 공격받을 수 있어요 · ' + laneName + ' 길에 ' + CONFIG.TEAMS[foe].name + '팀 슈퍼 미니언 등장', CONFIG.TEAMS[foe].color, 3600);
+    } else {
+      h.uiAll('showToast', CONFIG.TEAMS[foe].name + '팀이 ' + laneName + ' 타워를 부쉈어요!',
+        laneName + ' 억제기를 공격할 수 있어요 · ' + CONFIG.TEAMS[foe].name + '팀 모두 +' + B.XP.TOWER + ' XP', CONFIG.TEAMS[foe].color, 3200);
+    }
   }
 
   // ---------------- 매 프레임 (혼자·교사 기기) ----------------
@@ -236,12 +250,15 @@ const BaseMode = (function () {
       LANES.forEach((lane) => {
         const path = pathFor(team, lane);
         const [x0, y0] = path[0], [x1, y1] = path[1];
+        // 상대 억제기를 부순 길이면 슈퍼 미니언
+        const sup = S.structs.some((o) => o.team !== team && o.kind === 'inhib' && o.lane === lane && !o.alive);
+        const hp = Math.round(B.MINION.hp * (sup ? B.SUPER.hp : 1));
         const d = Math.hypot(x1 - x0, y1 - y0) || 1;
         for (let i = 0; i < B.WAVE_SIZE; i++) {
           const n = S.nextId++;
           S.minions.push({ pseudo: 'minion', id: 'mn-' + n, n, team, lane, path, wp: 1,
             x: x0 - (x1 - x0) / d * i * 1.3 + (i % 2 ? 0.4 : -0.4), y: y0 - (y1 - y0) / d * i * 1.3,
-            vx: 0, vy: 0, radius: B.MINION.r, hp: B.MINION.hp, maxHp: B.MINION.hp, alive: true,
+            vx: 0, vy: 0, radius: sup ? B.SUPER.r : B.MINION.r, hp, maxHp: hp, alive: true, sup,
             cd: 0.3 + Math.random() * 0.5, fireT: 9, aim: 0, tgt: null, stats: {} });
         }
       });
@@ -261,7 +278,7 @@ const BaseMode = (function () {
     };
     S.minions.forEach((o) => consider(o, 0));
     state.players.forEach((o) => { if (!(h.hidden && h.hidden(o, me.team))) consider(o, structFirst ? 0 : 1); });
-    S.structs.forEach((o) => consider(o, 2));
+    S.structs.forEach((o) => { if (vulnerable(o)) consider(o, 2); }); // 아직 보호 중인 억제기·코어는 노리지 않음
     return best;
   }
 
@@ -288,10 +305,11 @@ const BaseMode = (function () {
           m.cd = M.interval;
           m.fireT = 0;
           m.tx = t.x; m.ty = t.y;
+          const mul = m.sup ? B.SUPER.damage : 1;
           if (t.pseudo) {
-            if (vulnerable(t)) hitPseudo(t, t.pseudo === 'struct' ? M.dmgStruct : M.damage, h);
+            if (vulnerable(t)) hitPseudo(t, Math.round((t.pseudo === 'struct' ? M.dmgStruct : M.damage) * mul), h);
           } else {
-            h.damagePlayer(t, M.damage, CONFIG.TEAMS[m.team].color);
+            h.damagePlayer(t, Math.round(M.damage * mul), CONFIG.TEAMS[m.team].color);
           }
         }
         return;
@@ -338,7 +356,8 @@ const BaseMode = (function () {
   }
 
   function updateStruct(s, state, dt, h) {
-    const C = s.kind === 'core' ? B.CORE : B.TOWER;
+    if (s.kind === 'inhib') return; // 억제기는 공격하지 않음
+    const C = CFG(s.kind);
     s.cd -= dt;
     s.fireT += dt;
     let t = s.tgt;
@@ -380,7 +399,8 @@ const BaseMode = (function () {
       if (prog > best) { best = prog; front = m; }
     });
     if (front) return { x: front.x - dir * 2, y: front.y + ((p.slot | 0) % 2 ? 1.2 : -1.2) };
-    const own = S.structs.find((s) => s.team === p.team && s.lane === lane && s.alive) ||
+    const own = S.structs.find((s) => s.team === p.team && s.lane === lane && s.kind === 'tower' && s.alive) ||
+      S.structs.find((s) => s.team === p.team && s.lane === lane && s.alive) ||
       S.structs.find((s) => s.team === p.team && s.kind === 'core');
     return { x: own.x + dir * 3, y: own.y + ((p.slot | 0) % 2 ? 1.5 : -1.5) };
   }
@@ -392,7 +412,7 @@ const BaseMode = (function () {
     return {
       s: S.structs.map((s) => [Math.round(s.hp), s.alive ? 1 : 0, r1(s.tx), r1(s.ty), s.fireT < 0.35 ? 1 : 0]),
       m: S.minions.filter((m) => m.alive).map((m) => [m.n, m.team === 'SOLAR' ? 1 : 2, r1(m.x), r1(m.y),
-        Math.round(m.hp), Math.round(m.aim * 100) / 100, m.fireT < 0.3 ? 1 : 0, r1(m.tx || m.x), r1(m.ty || m.y), LANES.indexOf(m.lane)]),
+        Math.round(m.hp), Math.round(m.aim * 100) / 100, m.fireT < 0.3 ? 1 : 0, r1(m.tx || m.x), r1(m.ty || m.y), LANES.indexOf(m.lane), m.sup ? 1 : 0]),
       w: r1(S.waveT),
     };
   }
@@ -417,6 +437,8 @@ const BaseMode = (function () {
       if (d[6] && m.fireT > 0.3) m.fireT = 0;
       m.tx = d[7]; m.ty = d[8];
       m.lane = LANES[d[9]] || 'mid';
+      m.sup = !!d[10];
+      if (m.sup) { m.radius = B.SUPER.r; m.maxHp = Math.round(B.MINION.hp * B.SUPER.hp); }
       m.alive = true;
       return m;
     });
@@ -445,7 +467,7 @@ const BaseMode = (function () {
     if (!S) return;
     S.structs.forEach((s) => {
       const team = CONFIG.TEAMS[s.team];
-      const C = s.kind === 'core' ? B.CORE : B.TOWER;
+      const C = CFG(s.kind);
       // 받침
       c.fillStyle = 'rgba(10, 12, 34, 0.55)';
       c.beginPath(); c.arc(s.x, s.y, s.radius + 0.9, 0, TAU); c.fill();
@@ -453,6 +475,7 @@ const BaseMode = (function () {
       c.lineWidth = 0.1;
       c.beginPath(); c.arc(s.x, s.y, s.radius + 0.9, 0, TAU); c.stroke();
       if (!s.alive) return;
+      if (s.kind === 'inhib') return; // 억제기는 공격하지 않으므로 사거리 없음
       // 상대 타워 사거리 (내가 가까이 가면)
       const near = me && me.alive && me.team !== s.team && Math.hypot(me.x - s.x, me.y - s.y) < C.range + 4;
       const mine = me && me.team === s.team;
@@ -514,6 +537,7 @@ const BaseMode = (function () {
       return;
     }
     const core = s.kind === 'core';
+    if (s.kind === 'inhib') { drawInhib(c, s, time); c.restore(); return; }
     const shielded = core && !coreOpen(s.team);
     const h = core ? 3.0 : 2.8;
     const w = core ? s.radius * 1.5 : s.radius * 1.15;
@@ -580,10 +604,72 @@ const BaseMode = (function () {
     c.restore();
   }
 
+  // 억제기: 낮은 받침 위에 떠서 도는 육각 수정 (같은 길 타워가 살아 있으면 보호막)
+  function drawInhib(c, s, time) {
+    const col = CONFIG.TEAMS[s.team].color;
+    const open = inhibOpen(s);
+    const pulse = 0.5 + 0.5 * Math.sin(time * 2.5 + s.y);
+    c.fillStyle = 'rgba(0, 0, 0, 0.35)';
+    c.beginPath(); c.ellipse(s.x + 0.2, s.y + 0.3, s.radius * 1.1, s.radius * 0.5, 0, 0, TAU); c.fill();
+    // 받침 (낮은 원기둥)
+    c.fillStyle = '#2b3170';
+    c.strokeStyle = '#1a1433';
+    c.lineWidth = 0.1;
+    c.beginPath(); c.ellipse(s.x, s.y - 0.2, s.radius * 1.1, s.radius * 0.5, 0, 0, TAU); c.fill(); c.stroke();
+    c.fillStyle = '#4a54a8';
+    c.beginPath(); c.ellipse(s.x, s.y - 0.45, s.radius * 0.95, s.radius * 0.42, 0, 0, TAU); c.fill(); c.stroke();
+    // 떠 있는 육각 수정
+    const cy = s.y - 1.7 - 0.15 * Math.sin(time * 2 + s.x);
+    const R = 0.75;
+    const gl = c.createRadialGradient(s.x, cy, 0, s.x, cy, R * 2.6);
+    gl.addColorStop(0, H.hexAlpha(col, 0.5 + 0.3 * pulse));
+    gl.addColorStop(1, H.hexAlpha(col, 0));
+    c.fillStyle = gl;
+    c.beginPath(); c.arc(s.x, cy, R * 2.6, 0, TAU); c.fill();
+    c.save(); c.translate(s.x, cy); c.rotate(time * 0.8);
+    c.beginPath();
+    for (let i = 0; i < 6; i++) { const a = i * TAU / 6; if (i) c.lineTo(Math.cos(a) * R, Math.sin(a) * R * 1.2); else c.moveTo(Math.cos(a) * R, Math.sin(a) * R * 1.2); }
+    c.closePath();
+    c.fillStyle = col; c.fill();
+    c.strokeStyle = '#1a1433'; c.lineWidth = 0.09; c.stroke();
+    c.fillStyle = 'rgba(255, 255, 255, 0.7)';
+    c.beginPath(); c.moveTo(0, -R * 1.1); c.lineTo(R * 0.4, -R * 0.2); c.lineTo(0, 0); c.closePath(); c.fill();
+    c.restore();
+    if (s.hitFlash > 0) {
+      c.fillStyle = 'rgba(255, 255, 255,' + s.hitFlash * 3 + ')';
+      c.beginPath(); c.arc(s.x, cy, R * 1.2, 0, TAU); c.fill();
+    }
+    // 보호막 (같은 길 타워가 살아 있으면)
+    if (!open) {
+      c.strokeStyle = 'rgba(158, 232, 255,' + (0.45 + 0.3 * pulse) + ')';
+      c.lineWidth = 0.1;
+      c.setLineDash([0.35, 0.22]);
+      c.lineDashOffset = time;
+      c.beginPath(); c.arc(s.x, s.y - 1.1, s.radius + 1.0, 0, TAU); c.stroke();
+      c.setLineDash([]);
+    }
+    const bw = 2.6, by = cy - R * 1.2 - 0.8;
+    c.fillStyle = 'rgba(10, 10, 30, 0.8)';
+    H.roundRect(c, s.x - bw / 2 - 0.06, by - 0.06, bw + 0.12, 0.38, 0.12); c.fill();
+    c.fillStyle = col;
+    H.roundRect(c, s.x - bw / 2, by, bw * Math.max(0, s.hp / s.maxHp), 0.26, 0.1); c.fill();
+    H.text(c, open ? '억제기' : '억제기 (보호)', s.x, by - 0.42, 0.42, '#ffffff', 'bold');
+  }
+
   function drawMinion(c, m, time) {
     const col = CONFIG.TEAMS[m.team].color;
     const bob = Math.sin(time * 9 + m.n) * 0.05;
     c.save();
+    if (m.sup) { // 슈퍼 미니언: 크게 + 금빛 왕관
+      c.translate(m.x, m.y); c.scale(1.35, 1.35); c.translate(-m.x, -m.y);
+      c.fillStyle = '#ffd84d';
+      c.strokeStyle = '#1a1433';
+      c.lineWidth = 0.05;
+      c.beginPath();
+      c.moveTo(m.x - 0.28, m.y - 0.58 + bob); c.lineTo(m.x - 0.3, m.y - 0.86 + bob); c.lineTo(m.x - 0.12, m.y - 0.7 + bob);
+      c.lineTo(m.x, m.y - 0.92 + bob); c.lineTo(m.x + 0.12, m.y - 0.7 + bob); c.lineTo(m.x + 0.3, m.y - 0.86 + bob); c.lineTo(m.x + 0.28, m.y - 0.58 + bob);
+      c.closePath(); c.fill(); c.stroke();
+    }
     c.fillStyle = 'rgba(0, 0, 0, 0.3)';
     c.beginPath(); c.ellipse(m.x, m.y + 0.38, 0.42, 0.16, 0, 0, TAU); c.fill();
     // 몸 (작은 동그란 로봇)
@@ -632,7 +718,7 @@ const BaseMode = (function () {
       c.fillRect(m.x - 0.5, m.y - 0.5, 1, 1);
     });
     S.structs.forEach((s) => {
-      const r = s.kind === 'core' ? 2.2 : 1.6;
+      const r = s.kind === 'core' ? 2.2 : s.kind === 'inhib' ? 1.2 : 1.6;
       c.fillStyle = s.alive ? CONFIG.TEAMS[s.team].color : 'rgba(120, 120, 150, 0.6)';
       c.fillRect(s.x - r, s.y - r, r * 2, r * 2);
       c.strokeStyle = '#ffffff';

@@ -518,7 +518,7 @@ const UI = (function () {
       overtimeGauge: '연장전 끝 · ' + CONFIG.CAPTURE.OVERTIME_ZONE + '존 점령 게이지를 채우고 있었어요', // 수정 STEP 6
       draw: '연장전에서도 승부가 나지 않았어요',
       core: '상대 코어 파괴!',
-      baseTowers: '시간 종료 · 상대 타워를 더 많이 부숨',
+      baseTowers: '시간 종료 · 상대 타워·억제기를 더 많이 부숨',
       baseHp: '시간 종료 · 부순 타워 수가 같아 남은 기지 체력이 많은 팀 승리',
       baseDraw: '시간 종료 · 기지 체력도 같아요',
     };
