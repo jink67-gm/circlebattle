@@ -114,7 +114,10 @@ const Teacher = (function () {
   }
 
   // ---------------- 설정 ----------------
-  function optionsFor(f) {
+  function optionsFor(f, s) {
+    // 게임 시간: 기지 파괴 모드는 더 긴 시간 (10 / 15 / 20분)
+    if (f.key === 'gameMinutes' && s && s.mode === 'base') return CONFIG.ROOM_OPTIONS.baseMinutes;
+    if (f.key === 'gameMinutes' && !s) return CONFIG.ROOM_OPTIONS.gameMinutes.concat(CONFIG.ROOM_OPTIONS.baseMinutes);
     return f.options || CONFIG.ROOM_OPTIONS[f.key];
   }
 
@@ -126,6 +129,10 @@ const Teacher = (function () {
 
   function renderSettings() {
     el.fields.innerHTML = '';
+    // 저장해 둔 시간이 지금 모드에 없으면 그 모드의 기본 시간으로
+    if (optionsFor({ key: 'gameMinutes' }, settings).indexOf(settings.gameMinutes) === -1) {
+      settings.gameMinutes = settings.mode === 'base' ? CONFIG.BASE.MINUTES : CONFIG.ROOM_DEFAULTS.gameMinutes;
+    }
     FIELDS.forEach((f) => {
       if (!fieldShown(f, settings)) return; // 모드에 맞지 않는 설정은 숨김
       const row = document.createElement('div');
@@ -133,12 +140,20 @@ const Teacher = (function () {
       row.innerHTML = '<div class="set-label">' + f.label + (f.hint ? '<small>' + f.hint + '</small>' : '') + '</div>';
       const seg = document.createElement('div');
       seg.className = 'seg';
-      optionsFor(f).forEach((v) => {
+      optionsFor(f, settings).forEach((v) => {
         const b = document.createElement('button');
         b.className = 'seg-btn' + (settings[f.key] === v ? ' on' : '');
         b.textContent = f.text(v);
         b.dataset.key = f.key;
-        b.addEventListener('click', () => { settings[f.key] = v; renderSettings(); });
+        b.addEventListener('click', () => {
+          settings[f.key] = v;
+          // 모드를 바꾸면 게임 시간도 그 모드에 맞게 (기지 파괴 15분 / 점령 8분)
+          if (f.key === 'mode') {
+            const ok = optionsFor({ key: 'gameMinutes' }, settings);
+            if (ok.indexOf(settings.gameMinutes) === -1) settings.gameMinutes = v === 'base' ? CONFIG.BASE.MINUTES : CONFIG.ROOM_DEFAULTS.gameMinutes;
+          }
+          renderSettings();
+        });
         seg.appendChild(b);
       });
       row.appendChild(seg);

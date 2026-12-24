@@ -205,6 +205,8 @@ const Game = (function () {
     // 맵: 기지 파괴 모드는 기지전 맵, 점령 모드는 교사가 고른 맵 (모든 기기가 같은 설정 → 같은 맵)
     GameMap.use(isBaseMode() ? 'lanes' : (GameMap.MAP_NAMES[state.settings.map] ? state.settings.map : 'arena'));
     document.body.classList.toggle('base-mode', isBaseMode());
+    // 기지 파괴 모드: 게임 시간이 더 김 (10 / 15 / 20분, 기본 15분) — 혼자 연습·시험 주소도
+    if (isBaseMode() && CONFIG.ROOM_OPTIONS.baseMinutes.indexOf(Number(state.settings.gameMinutes)) === -1) state.settings.gameMinutes = CONFIG.BASE.MINUTES;
     UI.setMode(state.settings.mode, isBaseMode());
 
     // 빠른 시험 (?quick=1): 1분 경기, 목표 10점, 5초마다 점수
