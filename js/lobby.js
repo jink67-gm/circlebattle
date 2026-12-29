@@ -435,12 +435,15 @@ const Lobby = (function () {
 
   // 팀 목록: 팀 크기를 넘는 사람은 "관전", 교사 방이면 시작할 때 들어올 봇을 미리 보여줌
   function teamList(players, team) {
-    const size = room.settings.teamSize || 99;
+    const size = room.settings.vsBots ? 10 : (room.settings.teamSize || 99); // 학생 vs 봇은 한 팀 최대 10명
     // 교사를 앞에 (교사는 자리가 모자라도 꼭 참가)
     const list = players.filter((p) => p.team === team)
       .sort((a, b) => (a.kind === 'teacher' ? -1 : b.kind === 'teacher' ? 1 : 0));
     let html = list.map((p, i) => row(p, room.isTeacherRoom && i >= size)).join('');
-    if (room.isTeacherRoom && room.settings.fillWithBots) {
+    if (room.isTeacherRoom && room.settings.vsBots) {
+      const humans = players.length;
+      if (team === 'LUNAR') html += '<li class="bot-preview">봇 ' + Math.max(1, Math.min(10, humans)) + '명 (학생 vs 봇 · 사람 수와 같게)</li>';
+    } else if (room.isTeacherRoom && room.settings.fillWithBots) {
       const count = (t) => Math.min(size, players.filter((p) => p.team === t).length);
       const target = size >= 2 && size <= 10 ? size : Math.max(count('SOLAR'), count('LUNAR'), players.length ? 1 : 0); // 팀 크기까지
       const bots = target - count(team);

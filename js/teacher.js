@@ -29,14 +29,16 @@ const Teacher = (function () {
     { key: 'capSeconds', mathOnly: true, hideIn: ['base'], label: '점령 문제 시간', text: (v) => v + '초', // 수정 STEP 6
       hint: '학습 결과에 "시간 초과"가 많으면 늘려 주세요' },
     { key: 'missionLimit', hideIn: ['base'], label: '터미널 미션 수', text: (v) => v + '번', hint: '한 학생이 한 경기에서 할 수 있는 최대 터미널 미션 수' },
-    { key: 'teamSize', label: '팀 크기', text: (v) => v + ' 대 ' + v, hint: '한 팀 최대 인원 (넘치는 학생은 관전)' },
+    { key: 'teamSize', label: '팀 크기', text: (v) => v + ' 대 ' + v, hint: '한 팀 최대 인원 (넘치는 학생은 관전)', showIf: (s) => !s.vsBots },
     { key: 'allowDuplicateCharacters', label: '같은 캐릭터', text: (v) => (v ? '여러 명 가능' : '팀마다 한 명'), options: [true, false] },
     { key: 'specialsEnabled', label: '특수기', text: (v) => (v ? '사용' : '사용 안 함'), options: [true, false] },
     { key: 'respawnSeconds', label: '재등장 시간', text: (v) => v + '초', hint: '기지 파괴: 레벨 1마다 +' + CONFIG.BASE.RESPAWN_PER_LV + '초' },
     { key: 'teacherRole', label: '선생님', text: (v) => (v === 'play' ? '함께 참가' : '관전 (TV 화면)'), options: ['spectate', 'play'] },
-    { key: 'fillWithBots', label: '빈자리 채우기', text: (v) => (v ? '팀 크기까지 봇으로' : '채우지 않음'), options: [true, false],
+    { key: 'vsBots', label: '팀 구성', text: (v) => (v ? '학생 vs 봇' : '학생끼리 두 팀'), options: [false, true],
+      hint: '학생 vs 봇: 학생(과 참가한 선생님)이 모두 한 팀, 상대 팀은 같은 인원의 봇' },
+    { key: 'fillWithBots', label: '빈자리 채우기', showIf: (s) => !s.vsBots, text: (v) => (v ? '팀 크기까지 봇으로' : '채우지 않음'), options: [true, false],
       hint: '예: 5 대 5인데 학생이 3명·4명이면 양 팀이 5명이 될 때까지 봇을 넣어요' },
-    { key: 'botLevel', label: '봇 실력', text: (v) => ({ easy: '쉬움', normal: '보통', hard: '어려움' }[v]), showIf: (s) => s.fillWithBots,
+    { key: 'botLevel', label: '봇 실력', text: (v) => ({ easy: '쉬움', normal: '보통', hard: '어려움' }[v]), showIf: (s) => s.fillWithBots || s.vsBots,
       hint: '쉬움: 느리고 잘 못 맞힘 · 보통: 쫓아오고 스킬 사용 · 어려움: 피하고 몰아치고 궁극기까지' },
   ];
 
@@ -209,6 +211,7 @@ const Teacher = (function () {
   }
 
   function botText(s) {
+    if (s.vsBots) return '봇 실력 ' + ({ easy: '쉬움', normal: '보통', hard: '어려움' }[s.botLevel] || '보통');
     return s.fillWithBots ? '빈자리 봇 (' + ({ easy: '쉬움', normal: '보통', hard: '어려움' }[s.botLevel] || '보통') + ')' : '봇 없음';
   }
 
@@ -220,7 +223,7 @@ const Teacher = (function () {
         '기지 파괴',
         s.gameMinutes + '분',
         '미니언·상대를 쓰러뜨려 레벨 업',
-        s.teamSize + ' 대 ' + s.teamSize,
+        (s.vsBots ? '학생 vs 봇' : s.teamSize + ' 대 ' + s.teamSize),
         s.allowDuplicateCharacters ? '같은 캐릭터 여러 명' : '같은 캐릭터 팀마다 한 명',
         s.specialsEnabled ? '특수기 사용' : '특수기 없음',
         '재등장 ' + s.respawnSeconds + '초+레벨',
@@ -235,7 +238,7 @@ const Teacher = (function () {
         s.gameMinutes + '분',
         '목표 ' + s.targetScore + '점',
         '터미널 미션 ' + s.missionLimit + '번',
-        s.teamSize + ' 대 ' + s.teamSize,
+        (s.vsBots ? '학생 vs 봇' : s.teamSize + ' 대 ' + s.teamSize),
         s.allowDuplicateCharacters ? '같은 캐릭터 여러 명' : '같은 캐릭터 팀마다 한 명',
         s.specialsEnabled ? '특수기 사용' : '특수기 없음',
         '재등장 ' + s.respawnSeconds + '초',
@@ -252,7 +255,7 @@ const Teacher = (function () {
       '원주율 ' + (s.pi || CONFIG.ROOM_DEFAULTS.pi),
       '점령 문제 ' + (s.capSeconds || CONFIG.ROOM_DEFAULTS.capSeconds) + '초',
       '터미널 미션 ' + s.missionLimit + '문제',
-      s.teamSize + ' 대 ' + s.teamSize,
+      (s.vsBots ? '학생 vs 봇' : s.teamSize + ' 대 ' + s.teamSize),
       s.allowDuplicateCharacters ? '같은 캐릭터 여러 명' : '같은 캐릭터 팀마다 한 명',
       s.specialsEnabled ? '특수기 사용' : '특수기 없음',
       '재등장 ' + s.respawnSeconds + '초',

@@ -85,6 +85,7 @@ const CONFIG = {
     specialsEnabled: true,
     respawnSeconds: 5,
     teacherRole: 'spectate',      // 'play' 또는 'spectate'
+    vsBots: false,                // true: 학생 vs 봇 — 사람은 모두 태양 팀, 달 팀은 같은 인원의 봇 (최대 10 대 10)
     fillWithBots: true,           // 팀 크기만큼 모자란 자리를 봇으로 채움 (5 대 5면 양 팀 모두 5명이 될 때까지)
     botLevel: 'normal',           // 봇 실력 'easy' / 'normal' / 'hard'
   },
@@ -98,6 +99,7 @@ const CONFIG = {
     targetScore: [20, 30, 40],
     difficulty: ['easy', 'normal', 'hard'],
     botLevel: ['easy', 'normal', 'hard'],
+    vsBots: [false, true],
     pi: [3.14, 3],
     capSeconds: [30, 45, 60],
     missionLimit: [3, 4, 5, 6],

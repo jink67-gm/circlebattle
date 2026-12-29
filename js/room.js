@@ -114,7 +114,7 @@ const HostRoom = (function () {
         const s = {
           id: opts.id || 'st-' + Date.now().toString(36) + '-' + (students.length + 1),
           nick, charId: charId || CHARACTER_ORDER[Math.floor(Math.random() * CHARACTER_ORDER.length)],
-          kind: 'student', team: TeamPlanner.teamForNewcomer(all), charAt: Date.now(),
+          kind: 'student', team: room.settings.vsBots ? 'SOLAR' : TeamPlanner.teamForNewcomer(all), charAt: Date.now(),
         };
         if (opts.net) s.net = true;   // 다른 기기에서 들어온 학생
         students.push(s);
@@ -158,12 +158,13 @@ const HostRoom = (function () {
       // 이름을 누르면 반대 팀으로
       moveToOtherTeam(id) {
         const p = room.players().find((x) => x.id === id);
-        if (!p) return;
+        if (!p || room.settings.vsBots) return; // 학생 vs 봇: 모두 태양 팀
         p.team = p.team === 'SOLAR' ? 'LUNAR' : 'SOLAR';
         notify();
       },
       // 팀 섞기: 무작위로 다시 나눔 (교사 참가면 교사도 섞임)
       shuffleTeams() {
+        if (room.settings.vsBots) return;
         const plan = TeamPlanner.plan({
           students: students.map((s) => ({ id: s.id, nick: s.nick })),
           teacher: { id: teacher.id, nick: teacher.nick },
@@ -179,9 +180,13 @@ const HostRoom = (function () {
       },
       updateSettings(s) {
         const wasPlaying = room.teacherPlays();
+        const wasVsBots = !!room.settings.vsBots;
         room.settings = { ...s };
         // 선생님이 새로 참가하면 인원이 적은 팀으로
         if (!wasPlaying && room.teacherPlays()) teacher.team = TeamPlanner.teamForNewcomer(students);
+        // 학생 vs 봇: 모두 태양 팀으로 / 다시 끄면 반반으로 섞음
+        if (room.settings.vsBots) { students.forEach((p) => { p.team = 'SOLAR'; }); teacher.team = 'SOLAR'; }
+        else if (wasVsBots) { room.shuffleTeams(); return; }
         notify();
       },
 
@@ -189,18 +194,22 @@ const HostRoom = (function () {
        * 경기 시작: 팀 크기 적용 → 봇으로 빈자리 채우기 → 경기 설정
        */
       start() {
-        const size = room.settings.teamSize;
+        const vsBots = !!room.settings.vsBots;
+        const size = vsBots ? 10 : room.settings.teamSize; // 학생 vs 봇은 최대 10 대 10
         const lineup = { SOLAR: [], LUNAR: [] };
         const waiting = [];
+        if (vsBots) room.players().forEach((p) => { p.team = 'SOLAR'; });
         // 교사를 먼저 넣어 자리가 모자라도 교사는 꼭 참가
         room.players().slice().sort((a, b) => (a.kind === 'teacher' ? -1 : b.kind === 'teacher' ? 1 : 0))
           .forEach((p) => {
             if (lineup[p.team].length < size) lineup[p.team].push(p);
             else waiting.push(p);
           });
-        if (room.settings.fillWithBots) {
+        if (room.settings.fillWithBots || vsBots) {
           // 팀 크기(예: 5 대 5)까지 양 팀 모두 봇으로 채움 — 캐릭터는 그 팀에서 아직 안 쓴 것부터 골고루
-          const target = size >= 2 && size <= 10 ? size : Math.max(lineup.SOLAR.length, lineup.LUNAR.length, 1);
+          //   학생 vs 봇: 달 팀을 사람 수와 같은 인원의 봇으로
+          const target = vsBots ? Math.max(1, lineup.SOLAR.length)
+            : size >= 2 && size <= 10 ? size : Math.max(lineup.SOLAR.length, lineup.LUNAR.length, 1);
           let n = 1;
           ['SOLAR', 'LUNAR'].forEach((t) => {
             const pool = CHARACTER_ORDER.slice().sort(() => Math.random() - 0.5);
