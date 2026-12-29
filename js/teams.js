@@ -55,7 +55,7 @@ const TeamPlanner = {
 
     // 4) 인원이 적은 팀에 봇 추가
     if (opts.fillWithBots) {
-      const target = Math.max(result.SOLAR.length, result.LUNAR.length);
+      const target = teamSize >= 2 && teamSize <= 10 ? teamSize : Math.max(result.SOLAR.length, result.LUNAR.length); // 팀 크기까지
       let botNo = 1;
       ['SOLAR', 'LUNAR'].forEach((team) => {
         while (result[team].length < target) {

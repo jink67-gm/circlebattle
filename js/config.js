@@ -85,7 +85,8 @@ const CONFIG = {
     specialsEnabled: true,
     respawnSeconds: 5,
     teacherRole: 'spectate',      // 'play' 또는 'spectate'
-    fillWithBots: true,           // 인원이 적은 팀에 봇을 넣어 인원을 맞춤
+    fillWithBots: true,           // 팀 크기만큼 모자란 자리를 봇으로 채움 (5 대 5면 양 팀 모두 5명이 될 때까지)
+    botLevel: 'normal',           // 봇 실력 'easy' / 'normal' / 'hard'
   },
 
   // 교사 설정 화면에서 고를 수 있는 값들
@@ -96,6 +97,7 @@ const CONFIG = {
     baseMinutes: [10, 15, 20],   // 기지 파괴 모드의 게임 시간 (맵이 크고 타워·억제기·코어를 부숴야 해서 더 길게)
     targetScore: [20, 30, 40],
     difficulty: ['easy', 'normal', 'hard'],
+    botLevel: ['easy', 'normal', 'hard'],
     pi: [3.14, 3],
     capSeconds: [30, 45, 60],
     missionLimit: [3, 4, 5, 6],
@@ -113,6 +115,17 @@ const CONFIG = {
   // ---------------- 에너지(⚡)와 특수기 ----------------
   // 수정 STEP 4: 특수기(스킬)는 에너지 터미널 문제를 맞혀 LEVEL 1이 되어야 쓸 수 있고,
   //   한 번 쓸 때 캐릭터마다 정해진 에너지가 듭니다. (characters.js 의 cost, levels)
+  // 봇 실력 (교사 설정 「봇 실력」) — 쉬움은 예전 봇과 비슷, 어려움은 쫓아가고 피하고 스킬·궁극기까지 씀
+  //   react: 한 발 쏜 뒤 다음 발까지 생각하는 시간 [최소, 최대] 초 · aimErr: 조준 흔들림(라디안)
+  //   lead: 1이면 상대가 갈 곳을 미리 보고 쏨, 0이면 0.25초 전 자리 · chase: 사거리 밖 몇 m까지 쫓아감
+  //   strafe: 싸우면서 옆으로 움직이기 · dodge: 날아오는 탄 피하기 · retreat: 체력이 이 비율 아래면 물러남
+  //   skill/ult: 스킬·궁극기를 쓰는지 · focus: 체력 적은 상대부터 · think: 다음 스킬 생각까지 [최소, 최대] 초
+  BOT: {
+    easy:   { react: [0.9, 1.6], aimErr: 0.75, lead: 0,   chase: 0, strafe: 0,   dodge: 0,   retreat: 0,    skill: false, ult: false, focus: false, think: [6, 9] },
+    normal: { react: [0.45, 0.9], aimErr: 0.35, lead: 0.5, chase: 3, strafe: 0.6, dodge: 0.3, retreat: 0.25, skill: true,  ult: true,  focus: false, think: [3, 5] },
+    hard:   { react: [0.15, 0.35], aimErr: 0.1, lead: 1,   chase: 6, strafe: 1,   dodge: 0.8, retreat: 0.35, skill: true,  ult: true,  focus: true,  think: [1.2, 2.2] },
+  },
+
   ENERGY: {
     START: 0,           // 경기 시작 때 에너지
     MAX: 60,

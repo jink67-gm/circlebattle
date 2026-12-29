@@ -199,12 +199,15 @@ const HostRoom = (function () {
             else waiting.push(p);
           });
         if (room.settings.fillWithBots) {
-          const target = Math.max(lineup.SOLAR.length, lineup.LUNAR.length, 1);
+          // 팀 크기(예: 5 대 5)까지 양 팀 모두 봇으로 채움 — 캐릭터는 그 팀에서 아직 안 쓴 것부터 골고루
+          const target = size >= 2 && size <= 10 ? size : Math.max(lineup.SOLAR.length, lineup.LUNAR.length, 1);
           let n = 1;
           ['SOLAR', 'LUNAR'].forEach((t) => {
+            const pool = CHARACTER_ORDER.slice().sort(() => Math.random() - 0.5);
             while (lineup[t].length < target) {
-              lineup[t].push({ id: 'bot-' + n, nick: '봇 ' + n, kind: 'bot', team: t,
-                charId: CHARACTER_ORDER[(n * 2) % CHARACTER_ORDER.length] });
+              const used = lineup[t].map((p) => p.charId);
+              const c = pool.find((x) => used.indexOf(x) === -1) || pool[n % pool.length];
+              lineup[t].push({ id: 'bot-' + n, nick: '봇 ' + n, kind: 'bot', team: t, charId: c });
               n++;
             }
           });

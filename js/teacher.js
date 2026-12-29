@@ -34,7 +34,10 @@ const Teacher = (function () {
     { key: 'specialsEnabled', label: '특수기', text: (v) => (v ? '사용' : '사용 안 함'), options: [true, false] },
     { key: 'respawnSeconds', label: '재등장 시간', text: (v) => v + '초', hint: '기지 파괴: 레벨 1마다 +' + CONFIG.BASE.RESPAWN_PER_LV + '초' },
     { key: 'teacherRole', label: '선생님', text: (v) => (v === 'play' ? '함께 참가' : '관전 (TV 화면)'), options: ['spectate', 'play'] },
-    { key: 'fillWithBots', label: '빈자리 채우기', text: (v) => (v ? '봇으로 인원 맞춤' : '채우지 않음'), options: [true, false] },
+    { key: 'fillWithBots', label: '빈자리 채우기', text: (v) => (v ? '팀 크기까지 봇으로' : '채우지 않음'), options: [true, false],
+      hint: '예: 5 대 5인데 학생이 3명·4명이면 양 팀이 5명이 될 때까지 봇을 넣어요' },
+    { key: 'botLevel', label: '봇 실력', text: (v) => ({ easy: '쉬움', normal: '보통', hard: '어려움' }[v]), showIf: (s) => s.fillWithBots,
+      hint: '쉬움: 느리고 잘 못 맞힘 · 보통: 쫓아오고 스킬 사용 · 어려움: 피하고 몰아치고 궁극기까지' },
   ];
 
   function init() {
@@ -172,6 +175,7 @@ const Teacher = (function () {
     if (f.onlyIn && f.onlyIn.indexOf(s.mode) === -1) return false;
     if (f.hideIn && f.hideIn.indexOf(s.mode) !== -1) return false;
     if (f.mathOnly && (s.mode === 'mission' || s.mode === 'base')) return false;
+    if (f.showIf && !f.showIf(s)) return false;
     return true;
   }
 
@@ -204,6 +208,10 @@ const Teacher = (function () {
     try { localStorage.setItem(STORE_KEY, JSON.stringify(s)); } catch (e) { /* 무시 */ }
   }
 
+  function botText(s) {
+    return s.fillWithBots ? '빈자리 봇 (' + ({ easy: '쉬움', normal: '보통', hard: '어려움' }[s.botLevel] || '보통') + ')' : '봇 없음';
+  }
+
   // 설정 한 줄 요약 (교사용 대기방)
   function summary(s) {
     const diff = { easy: '쉬움', normal: '보통', hard: '어려움' }[s.difficulty];
@@ -217,6 +225,7 @@ const Teacher = (function () {
         s.specialsEnabled ? '특수기 사용' : '특수기 없음',
         '재등장 ' + s.respawnSeconds + '초+레벨',
         s.teacherRole === 'play' ? '선생님 참가' : '선생님 관전',
+        botText(s),
       ].join(' · ');
     }
     if (s.mode === 'mission') {
@@ -231,6 +240,7 @@ const Teacher = (function () {
         s.specialsEnabled ? '특수기 사용' : '특수기 없음',
         '재등장 ' + s.respawnSeconds + '초',
         s.teacherRole === 'play' ? '선생님 참가' : '선생님 관전',
+        botText(s),
       ].join(' · ');
     }
     return [
@@ -247,6 +257,7 @@ const Teacher = (function () {
       s.specialsEnabled ? '특수기 사용' : '특수기 없음',
       '재등장 ' + s.respawnSeconds + '초',
       s.teacherRole === 'play' ? '선생님 참가' : '선생님 관전',
+      botText(s),
     ].join(' · ');
   }
 

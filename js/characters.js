@@ -281,10 +281,12 @@ const CHARACTERS = {
     // 궁극기 (교실 피드백: 장애물을 모두 뚫고 맵 끝까지, 아주 강하게 — 거의 한 방)
     //   대신 조준(charge)이 길고 폭이 가늘어서, 조준선을 보고 옆으로 피할 수 있음
     //   execute: 궁극기 피해 상한(최대 체력의 60%)을 받지 않음
-    ultimate: { name: '관통 레일건', desc: '0.9초 조준 뒤 벽을 모두 뚫고 맵 끝까지 날아가는 레일건 · 맞으면 거의 한 방 · 여러 명 관통',
+    ultimate: { name: '관통 레일건', desc: '1.1초 조준 뒤 벽을 모두 뚫고 맵 끝까지 날아가는 레일건 · 아주 큰 피해 (다친 상대는 한 방) · 여러 명 관통',
       levels: [
-        { charge: 0.9, damage: 160, range: 200, width: 0.45, speed: 60, knockback: 0.6, pierceWalls: true, execute: true },
-        { charge: 0.8, damage: 220, range: 200, width: 0.55, speed: 70, knockback: 0.8, pierceWalls: true, execute: true },
+        // 교실 피드백: 너무 셈 → 피해 160/220 → 110/135, 조준 0.9/0.8 → 1.1/1.0초 (피할 시간 조금 더)
+        //   체력이 가득 찬 상대는 대부분 버티고, 조금이라도 다친 상대는 쓰러짐
+        { charge: 1.1, damage: 110, range: 200, width: 0.42, speed: 60, knockback: 0.6, pierceWalls: true, execute: true },
+        { charge: 1.0, damage: 135, range: 200, width: 0.5, speed: 70, knockback: 0.8, pierceWalls: true, execute: true },
       ] },
     accent: '#3fe0c5', emblem: 'scope',
   },

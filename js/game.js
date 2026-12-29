@@ -220,6 +220,7 @@ const Game = (function () {
     }
     // 문제 난이도 시험: ?diff=easy / normal / hard
     if (['easy', 'normal', 'hard'].indexOf(params.get('diff')) !== -1) state.settings.difficulty = params.get('diff');
+    if (['easy', 'normal', 'hard'].indexOf(params.get('bot')) !== -1) state.settings.botLevel = params.get('bot'); // 봇 실력 시험
     // 원주율 시험: ?pi=3 / ?pi=3.14
     if (params.has('pi')) state.settings.pi = Number(params.get('pi'));
     applyPi(state.settings.pi); // 수정 STEP 3
@@ -2157,12 +2158,26 @@ const Game = (function () {
       if (!isFillBot(p) || !p.alive) return;
       if (p.stunT > 0) { Player.update(p, { x: 0, y: 0 }, dt); return; } // 기절한 봇은 아무것도 못 함 (밀려나는 것만)
       const ai = p.ai || (p.ai = { target: null, retarget: 0, fireWait: 1 + Math.random(), side: 0, sideT: 0 });
+      const L = botLevel();
       ai.retarget -= dt;
       ai.fireWait -= dt;
+      ai.think = (ai.think === undefined ? rand(L.think) : ai.think) - dt;
+      // 체력이 낮으면 물러남 (보통·어려움): 우리 시작 지역(기지 모드는 가장 가까운 우리 타워 뒤)으로 가서 회복
+      if (L.retreat > 0 && ai.mode !== 'retreat' && p.hp < p.maxHp * L.retreat) {
+        ai.mode = 'retreat';
+        ai.target = retreatSpot(p);
+        ai.retarget = 1e9; ai.path = null; ai.lastD = undefined; ai.stuckN = 0;
+      }
+      if (ai.mode === 'retreat') {
+        ai.retreatT = (ai.retreatT || 0) + dt;
+        if (p.hp >= p.maxHp * 0.8 || ai.retreatT > (BaseMode.on() ? 14 : 7)) { ai.mode = null; ai.retreatT = 0; ai.retarget = 0; }
+      }
       // 새 STEP 4: 봇도 학생처럼 가끔 터미널에 다녀옴 (20초쯤 머묾, 보상은 없음)
       //   존에만 붙어 있으면 문제를 풀러 다녀오는 학생보다 강해짐 — 시험 경기 8판 모두 봇이 있는 팀이 이겼음
       if (ai.breakIn === undefined) ai.breakIn = 20 + Math.random() * 20;
-      if (BaseMode.on()) {
+      if (ai.mode === 'retreat') {
+        // 물러나는 중: 목표 그대로
+      } else if (BaseMode.on()) {
         // 기지 파괴 모드: 맡은 길에서 우리 미니언 맨 앞을 따라감 (1초마다 다시)
         if (ai.retarget <= 0) {
           ai.target = BaseMode.botGoal(p, state);
@@ -2234,33 +2249,140 @@ const Game = (function () {
         ai.sideT -= dt;
         [mx, my] = [-my * ai.side + mx * 0.15, mx * ai.side + my * 0.15];
       }
-      // 사거리 안에서 가장 가까운, 벽에 가리지 않은 상대
-      const range = CHARACTERS[p.charId].attack.range;
-      let enemy = null, best = range;
+      // ---------- 싸움 ----------
+      const atk = CHARACTERS[p.charId].attack;
+      const range = atk.range;
+      const sight = range + L.chase;
+      let enemy = null, best = Infinity;
       allTargets().forEach((o) => {
         if (o.team === p.team || !o.alive || o.inCapQ) return; // 점령 문제 중(무적)인 상대는 쏘지 않음
-        if (Bushes.hiddenFrom(o, p.team, state.players, state.time)) return; // 새 STEP 2: 부쉬에 숨은 상대는 못 봄
+        if (Bushes.hiddenFrom(o, p.team, state.players, state.time)) return; // 부쉬에 숨은 상대는 못 봄
         const od = Math.hypot(o.x - p.x, o.y - p.y);
-        const od2 = o.pseudo === 'struct' ? od - o.radius : o.pseudo ? od + 0.5 : od; // 미니언보다 캐릭터를 조금 먼저
-        if (od2 < best && !Collision.lineBlocked(p.x, p.y, o.x, o.y)) { enemy = o; best = od2; }
+        const reach = o.pseudo ? range : sight; // 미니언·건물은 사거리 안에서만, 캐릭터는 쫓아갈 거리까지
+        if (od - (o.pseudo === 'struct' ? o.radius : 0) > reach) return;
+        if (Collision.lineBlocked(p.x, p.y, o.x, o.y)) return;
+        // 점수: 가까울수록 · 캐릭터 먼저 · (어려움) 체력이 적을수록
+        let sc = od - (o.pseudo === 'struct' ? o.radius : 0) + (o.pseudo ? 2.5 : 0);
+        if (L.focus && !o.pseudo) sc -= (1 - o.hp / o.maxHp) * 4;
+        if (sc < best) { enemy = o; best = sc; }
       });
-      // 새 STEP 4: 봇은 교사 기기 안에 있어서 상대의 "지금" 자리를 바로 알고 쏨 → 학생보다 훨씬 잘 맞힘
-      //   (시험 경기에서 봇 혼자 16번 쓰러뜨리고 2번만 쓰러짐). 학생 화면처럼 0.25초 전 자리를 보고 쏘게 함
-      const LAG = 0.25;
-      const aim = enemy ? Math.atan2(enemy.y - (enemy.vy || 0) * LAG - p.y, enemy.x - (enemy.vx || 0) * LAG - p.x) : null;
+      const ed = enemy ? Math.hypot(enemy.x - p.x, enemy.y - p.y) : 0;
+      // 싸움 움직임 (보통·어려움): 캐릭터 상대면 알맞은 거리를 지키며 옆으로 움직임 — 물러나는 중에는 그냥 도망
+      if (enemy && !enemy.pseudo && ai.mode !== 'retreat' && L.chase > 0) {
+        const want = Math.max(1.6, range * (atk.shape === 'wave' ? 0.6 : 0.72));
+        const ux = (enemy.x - p.x) / (ed || 1), uy = (enemy.y - p.y) / (ed || 1);
+        let fx = 0, fy = 0;
+        if (ed > want + 0.8) { fx = ux; fy = uy; } else if (ed < want - 1.2) { fx = -ux; fy = -uy; }
+        ai.strafeT = (ai.strafeT || 0) - dt;
+        if (ai.strafeT <= 0) { ai.strafeDir = Math.random() < 0.5 ? -1 : 1; ai.strafeT = 0.5 + Math.random() * 0.9; }
+        const sd = (ai.strafeDir || 1) * L.strafe;
+        fx += -uy * sd; fy += ux * sd;
+        // 존을 지키는 중이면 존에서 너무 멀리 쫓아가지 않음 (점령 모드)
+        const leash = !BaseMode.on() && ai.target && Math.hypot(ai.target.x - p.x, ai.target.y - p.y) > 9 && ai.mode !== 'break';
+        if (!leash) { const fl = Math.hypot(fx, fy); if (fl > 0.05) { mx = fx / fl; my = fy / fl; } }
+      }
+      // 날아오는 탄 피하기
+      if (L.dodge > 0) {
+        ai.dodgeT = (ai.dodgeT || 0) - dt;
+        if (ai.dodgeT <= 0) {
+          ai.dodgeT = 0.15;
+          ai.dodge = null;
+          for (const b of state.projectiles) {
+            if (b.team === p.team || b.dead || b.shape === 'wave') continue;
+            const rx = p.x - b.x, ry = p.y - b.y, rd = Math.hypot(rx, ry);
+            if (rd > 5 || rd < 0.01) continue;
+            const bv = Math.hypot(b.vx || 0, b.vy || 0) || 1;
+            const cos = (rx * (b.vx || 0) + ry * (b.vy || 0)) / (rd * bv);
+            if (cos < 0.93 || Math.random() > L.dodge) continue;
+            const side = ((b.vx || 0) * ry - (b.vy || 0) * rx) > 0 ? 1 : -1; // 탄 진행 방향의 옆으로
+            ai.dodge = { x: -(b.vy || 0) / bv * side, y: (b.vx || 0) / bv * side, t: 0.35 };
+            break;
+          }
+        }
+        if (ai.dodge && ai.dodge.t > 0) { ai.dodge.t -= dt; mx = ai.dodge.x; my = ai.dodge.y; }
+      }
+      // 조준: 쉬움은 0.25초 전 자리, 어려움은 갈 곳을 미리 봄
+      const flight = ed / (atk.speed || 14);
+      const lead = enemy ? (-0.25 * (1 - L.lead) + flight * L.lead) : 0;
+      const aim = enemy ? Math.atan2(enemy.y + (enemy.vy || 0) * lead - p.y, enemy.x + (enemy.vx || 0) * lead - p.x) : null;
       Player.update(p, { x: mx, y: my }, dt, aim);
-      if (enemy && ai.fireWait <= 0 && Player.canFire(p)) {
-        const angle = aim + (Math.random() - 0.5) * 0.6; // 조준이 조금 흔들림
+      const inRange = enemy && ed - (enemy.pseudo === 'struct' ? enemy.radius : 0) <= range + 0.3;
+      if (inRange && ai.fireWait <= 0 && Player.canFire(p)) {
+        const angle = aim + (Math.random() - 0.5) * L.aimErr;
         p.facing = angle;
         Player.useAmmo(p);
+        p.calmT = 0;
+        p.stats.shots++;
         const ov = Skills.shotOverride(p, state.time);
-        // 엔지니어 봇 포격: 상대가 있던 거리에 (조금 흔들림)
-        const sd = CHARACTERS[p.charId].attack.shape === 'shell' ? best * (0.85 + Math.random() * 0.3) : null;
+        // 엔지니어 봇 포격: 상대가 있던 거리에 (실력이 낮을수록 흔들림)
+        const sd = atk.shape === 'shell' ? ed * (1 + (Math.random() - 0.5) * L.aimErr * 0.6) : null;
         state.projectiles.push(Projectiles.create(p, angle, sd === null ? ov : { ...(ov || {}), targetDist: sd }));
         Bushes.revealAttack(p, state.time);
-        ai.fireWait = 0.7 + Math.random() * 0.8;           // 사람보다 느린 반응
+        ai.fireWait = rand(L.react);
+      }
+      // 스킬·궁극기 (보통·어려움)
+      if (ai.think <= 0) {
+        ai.think = rand(L.think);
+        if (L.ult && Ultimate.canUse(p) === 'ok') botUlt(p, enemy, ed);
+        if (L.skill && state.settings.specialsEnabled !== false && Skills.levelOf(p) >= 1) botSkill(p, enemy, ed, ai);
       }
     });
+  }
+
+  function rand(r) { return r[0] + Math.random() * (r[1] - r[0]); }
+  function botLevel() { return CONFIG.BOT[state.settings.botLevel] || CONFIG.BOT.normal; }
+
+  // 물러날 곳: 기지 모드는 가장 가까운 살아 있는 우리 건물 뒤, 아니면 우리 시작 지역
+  function retreatSpot(p) {
+    const sp = GameMap.spawns[p.team];
+    const home = { x: sp.x + sp.w / 2, y: sp.y + sp.h / 2 };
+    if (BaseMode.on()) {
+      const mine = BaseMode.targets().filter((o) => o.pseudo === 'struct' && o.team === p.team && o.alive)
+        .sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y))[0];
+      if (mine) {
+        const k = Math.hypot(home.x - mine.x, home.y - mine.y) || 1;
+        return { x: mine.x + (home.x - mine.x) / k * 2.5, y: mine.y + (home.y - mine.y) / k * 2.5 };
+      }
+    }
+    return home;
+  }
+
+  // 봇 궁극기: 맞힐 만한 상대가 있을 때만 (블래스터 노바는 붙어 있을 때)
+  function botUlt(p, enemy, ed) {
+    if (!enemy || enemy.pseudo === 'struct') return;
+    const range = CHARACTERS[p.charId].attack.range;
+    const ok = p.charId === 'blaster' ? ed < 4 && !enemy.pseudo
+      : p.charId === 'ranger' ? !enemy.pseudo
+      : p.charId === 'medic' || p.charId === 'guardian' ? ed < range
+      : ed < range + 2;
+    if (!ok) return;
+    useUlt(p, Math.atan2(enemy.y - p.y, enemy.x - p.x));
+  }
+
+  // 봇 스킬: 캐릭터마다 알맞게
+  function botSkill(p, enemy, ed, ai) {
+    const type = CHARACTERS[p.charId].special.type;
+    const cr = Skills.castRangeOf ? Skills.castRangeOf(p) : 10;
+    const foeChar = enemy && !enemy.pseudo;
+    let t = null;
+    if (type === 'heal') {
+      // 메딕: 다친 친구(나 포함) 쪽에
+      const hurt = state.players.filter((o) => o.team === p.team && o.alive && !o.pseudo && o.hp < o.maxHp * 0.7 &&
+        Math.hypot(o.x - p.x, o.y - p.y) < cr).sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0];
+      if (hurt) t = { x: hurt.x, y: hurt.y };
+    } else if (type === 'blink') {
+      // 스피더: 도망칠 때는 물러날 곳 쪽으로, 아니면 사거리 조금 밖의 상대에게 뛰어듦
+      if (ai.mode === 'retreat') {
+        const a = Math.atan2(ai.target.y - p.y, ai.target.x - p.x);
+        t = { x: p.x + Math.cos(a) * cr, y: p.y + Math.sin(a) * cr };
+      } else if (foeChar && ed > CHARACTERS[p.charId].attack.range * 0.8) t = { x: enemy.x, y: enemy.y };
+    } else if (type === 'shield' || type === 'turret' || type === 'radar') {
+      if (enemy && ed < CHARACTERS[p.charId].attack.range + 3) t = type === 'shield' ? { x: enemy.x, y: enemy.y } : { x: p.x, y: p.y };
+    } else if (enemy && ed < cr + 1) {
+      // 폭발·끌어당기기·둔화·지뢰: 상대가 갈 곳에
+      t = { x: enemy.x + (enemy.vx || 0) * 0.4, y: enemy.y + (enemy.vy || 0) * 0.4 };
+    }
+    if (t) castSpecialAt(p, t.x, t.y);
   }
 
   // 기지 파괴 모드 혼자 연습: 우리 팀 봇 2 + 상대 봇 3 (길을 따라 미니언과 함께 움직임)

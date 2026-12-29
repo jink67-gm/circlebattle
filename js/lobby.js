@@ -442,7 +442,7 @@ const Lobby = (function () {
     let html = list.map((p, i) => row(p, room.isTeacherRoom && i >= size)).join('');
     if (room.isTeacherRoom && room.settings.fillWithBots) {
       const count = (t) => Math.min(size, players.filter((p) => p.team === t).length);
-      const target = Math.max(count('SOLAR'), count('LUNAR'), players.length ? 1 : 0);
+      const target = size >= 2 && size <= 10 ? size : Math.max(count('SOLAR'), count('LUNAR'), players.length ? 1 : 0); // 팀 크기까지
       const bots = target - count(team);
       if (bots > 0) html += '<li class="bot-preview">+ 봇 ' + bots + '명 (시작할 때 인원 맞춤)</li>';
     }
