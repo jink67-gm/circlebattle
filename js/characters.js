@@ -134,20 +134,22 @@ const CHARACTERS = {
     // 새 STEP 3: 빠른 공격수가 되지 않도록 단발 피해 14 → 12 (대신 이동·우회·기습에 강함)
     // PNG 캐릭터 적용: 탄약 많은 편(5발) + 가장 빠른 충전 (0.85 → 0.8초)
     attack: { name: '빠른 단발', damage: 12, range: 7, reloadSec: 0.8, ammo: 5, shape: 'bolt', speed: 22, size: 0.16 },
-    special: { name: '순간이동', type: 'blink', cost: 20,
-      desc: '내 주변 원 안 어디로든 순간이동 · 도착 뒤 2초 안 첫 탄 1.5배(기습) · 부쉬 안에서 써도 드러나지 않음',
+    // 교실 피드백(사기 캐릭터): 에너지만 있으면 무제한 + 거리가 너무 멂 → 쿨타임(cd초)을 넣고 거리·에너지 조정
+    special: { name: '순간이동', type: 'blink', cost: 25,
+      desc: '내 주변 원 안 어디로든 순간이동 (쓰고 나면 몇 초 쿨타임) · 도착 뒤 2초 안 첫 탄 1.5배(기습) · 부쉬 안에서 써도 드러나지 않음',
       levels: [
-        { r: 5 },
-        { r: 7 },
-        { r: 7, dash: 1.5 }, // MAX: 거리는 LV2 그대로(교실 피드백), 도착한 뒤 1.5초 동안 더 빠르게
+        { r: 4.5, cd: 4 },
+        { r: 5.5, cd: 3.5 },
+        { r: 5.5, cd: 3, dash: 1.5 }, // MAX: 쿨타임 3초, 도착한 뒤 1.5초 동안 더 빠르게
       ] },
     // 궁극기: 잠깐 아주 빨라지고 순간이동이 강해짐 + 탄약이 더 빨리 참 (빠른 우회·기습·연사, 무적은 아님)
     //   reloadMult: 탄약 충전 속도 배수 (1.5 → 충전 0.8초가 약 0.53초) — 평소보다 더 많이 쏠 수 있음
     ultimate: { name: '초고속 돌파', desc: '잠깐 이동속도 크게 증가 · 탄약 충전 빨라짐 · 순간이동 거리 증가 · 순간이동 에너지 절약',
       levels: [
         // fireMult: 연속으로 쏠 때 간격 배수 (0.7 → 0.28초가 약 0.2초) — 교실 피드백: 공격속도·재충전 조금 더
-        { duration: 5, speedMult: 1.55, reloadMult: 1.7, fireMult: 0.7, blinkRangeMult: 1.3, blinkCostMult: 0.5 },
-        { duration: 6, speedMult: 1.7, reloadMult: 1.9, fireMult: 0.65, blinkRangeMult: 1.4, blinkCostMult: 0 },   // MAX: 순간이동 에너지 0
+        //   교실 피드백: 궁극기 중 순간이동이 공짜·무제한이라 너무 셈 → 거리 ×1.3/1.4 → ×1.15/1.2, 에너지 0 → 절반, 쿨타임은 절반으로만
+        { duration: 5, speedMult: 1.55, reloadMult: 1.7, fireMult: 0.7, blinkRangeMult: 1.15, blinkCostMult: 0.5, blinkCdMult: 0.5 },
+        { duration: 6, speedMult: 1.7, reloadMult: 1.9, fireMult: 0.65, blinkRangeMult: 1.2, blinkCostMult: 0.5, blinkCdMult: 0.5 },
       ] },
     accent: '#ff9df5', emblem: 'chevron',
   },

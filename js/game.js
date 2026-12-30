@@ -1493,6 +1493,10 @@ const Game = (function () {
       const cost = Skills.costOf(p);
       if (!p.alive) return;
       if (p.energy < cost) { showNoEnergy(p, cost); return; }
+      if (Skills.spec(p.charId).type === 'blink') {
+        if (p.blinkCd > 0) { showBlinkCd(p.blinkCd); return; }
+        p.blinkCd = Skills.blinkCdOf(p); // 학생 기기에서도 쿨타임을 셈
+      }
       p.energy -= cost; // 교사 기기가 처리할 때까지 미리 줄여 보여줌
       if (Skills.spec(p.charId).type !== 'blink') p.lastSpecial = { name: Skills.spec(p.charId).name, r: Skills.radiusOf(p) };
       specialSound(p, Skills.radiusOf(p)); // STEP 17: 교사 기기 답을 기다리지 않고 바로
@@ -1501,6 +1505,11 @@ const Game = (function () {
     }
     const res = castSpecialAt(p, t.x, t.y);
     if (!res.ok && res.reason === 'energy') showNoEnergy(p, res.cost);
+    if (!res.ok && res.reason === 'cooldown') showBlinkCd(res.left);
+  }
+
+  function showBlinkCd(left) {
+    UI.showToast('⏳ 순간이동 준비 중', (Math.ceil(left * 10) / 10) + '초 뒤에 다시 쓸 수 있어요', '#ff9df5');
   }
 
   function showNoEnergy(p, cost) {

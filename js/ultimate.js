@@ -159,6 +159,9 @@ const Ultimate = (function () {
   function blinkRangeMult(p) {
     return p && p.charId === 'speeder' && p.ultT > 0 ? stats('speeder', p.skillLevel).blinkRangeMult : 1;
   }
+  function blinkCdMult(p) {
+    return p && p.charId === 'speeder' && p.ultT > 0 ? (stats('speeder', p.skillLevel).blinkCdMult || 1) : 1;
+  }
   function blinkCostMult(p) {
     return p && p.charId === 'speeder' && p.ultT > 0 ? stats('speeder', p.skillLevel).blinkCostMult : 1;
   }
@@ -1265,7 +1268,7 @@ const Ultimate = (function () {
     if (charId === 'blaster') parts.push('피해 ' + st.damage + ' · 사거리 ' + st.range + 'm · 밀어내기 ' + st.knockback + 'm · 관통');
     if (charId === 'guardian') parts.push('돌진 ' + st.dist + 'm · 피해 ' + st.damage + ' · 기절 ' + st.stunSec + '초 · 돌진 중 받는 피해 ' + Math.round(st.reduce * 100) + '% 줄임');
     if (charId === 'medic') parts.push('반지름 ' + st.r + 'm · 체력 ' + Math.round(st.healPct * 100) + '% 회복' + (st.revive ? ' · 원 안에서 쓰러진 친구 그 자리에서 부활' : ''));
-    if (charId === 'speeder') parts.push(st.duration + '초 · 이동속도 ×' + st.speedMult + ' · 탄약 충전 ×' + st.reloadMult + ' · 연사 빠르게 · 순간이동 거리 ×' + st.blinkRangeMult + (st.blinkCostMult === 0 ? ' · 순간이동 에너지 0' : ' · 순간이동 에너지 절반'));
+    if (charId === 'speeder') parts.push(st.duration + '초 · 이동속도 ×' + st.speedMult + ' · 탄약 충전 ×' + st.reloadMult + ' · 연사 빠르게 · 순간이동 거리 ×' + st.blinkRangeMult + (st.blinkCostMult === 0 ? ' · 순간이동 에너지 0' : ' · 순간이동 에너지 절반') + (st.blinkCdMult ? ' · 순간이동 쿨타임 ×' + st.blinkCdMult : ''));
     if (charId === 'engineer') parts.push(st.duration + '초 · 사거리 ' + st.range + 'm · 한 발 ' + st.damage);
     if (charId === 'magnet') parts.push('반지름 ' + st.r + 'm · ' + st.duration + '초 동안 끌어당긴 뒤 폭발 피해 ' + st.damage);
     if (charId === 'bomber') parts.push('폭탄 ' + st.count + '개 · 하나마다 반지름 ' + st.r + 'm · 피해 ' + st.damage + ' · 밀어내기 ' + st.knockback + 'm');
@@ -1278,7 +1281,7 @@ const Ultimate = (function () {
     initDraw,
     def, stats, statsOf, unlocked, gauge, active, isReady, canUse, setEnabled,
     add, onDamage, onKnockout, onShieldBlock, onHeal, onPull,
-    damageMult, knockMult, speedMult, reloadMult, fireMult, blinkRangeMult, blinkCostMult,
+    damageMult, knockMult, speedMult, reloadMult, fireMult, blinkRangeMult, blinkCostMult, blinkCdMult,
     use, update, clientTick, encode, decode,
     drawUnder, drawOver, drawEffect, setLite, describe,
   };

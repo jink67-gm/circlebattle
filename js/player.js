@@ -175,6 +175,7 @@ const Player = (function () {
     }
     if (p.boostTimer > 0) p.boostTimer = Math.max(0, p.boostTimer - dt);
     if (p.dashTimer > 0) p.dashTimer = Math.max(0, p.dashTimer - dt); // 새 STEP 3
+    if (p.blinkCd > 0) p.blinkCd = Math.max(0, p.blinkCd - dt);         // 스피더 순간이동 쿨타임
     // 흰 부분이 실제 체력까지 천천히 따라 내려옴
     if (p.hpShown > p.hp) p.hpShown = Math.max(p.hp, p.hpShown - p.maxHp * 0.8 * dt);
     else p.hpShown = p.hp;

@@ -44,11 +44,17 @@ const Skills = (function () {
   // 효과 범위 원의 반지름 (스피더는 순간이동할 수 있는 원의 반지름)
   // 궁극기: 스피더 「초고속 돌파」 중에는 순간이동 거리가 늘어남
   function radiusOf(p) {
-    const r = stats(p.charId, levelOf(p)).r + (p.skillPlus || 0); // 기지 파괴 모드: 레벨 7~ 스킬 강화
-    return spec(p.charId).type === 'blink' ? Math.round(r * Ultimate.blinkRangeMult(p) * 10) / 10 : r;
+    const blink = spec(p.charId).type === 'blink';
+    const r = stats(p.charId, levelOf(p)).r + (blink ? 0 : (p.skillPlus || 0)); // 기지 파괴 모드: 레벨 7~ 스킬 강화 (순간이동 거리는 안 늘어남)
+    return blink ? Math.round(r * Ultimate.blinkRangeMult(p) * 10) / 10 : r;
   }
   // 한 번 쓰는 데 드는 에너지 (레벨과 상관없이 같음) — 궁극기: 스피더 「초고속 돌파」 중에는 절반(MAX 0)
   function costOf(p) { return Math.round(spec(p.charId).cost * Ultimate.blinkCostMult(p) * (p.costMult || 1)); }
+  // 순간이동 쿨타임 (초) — 궁극기 「초고속 돌파」 중에는 짧아짐
+  function blinkCdOf(p) {
+    const st = stats(p.charId, Math.max(1, levelOf(p)));
+    return (st.cd || 0) * (Ultimate.blinkCdMult ? Ultimate.blinkCdMult(p) : 1);
+  }
   // 원의 중심을 놓을 수 있는 거리 (순간이동은 레벨의 반지름)
   function castRangeOf(p) {
     const sp = spec(p.charId);
@@ -123,6 +129,7 @@ const Skills = (function () {
     const cost = costOf(p);
     if (p.energy < cost) return { ok: false, reason: 'energy', cost };
     if (st.type === 'blink' && p.frozenT > 0) return { ok: false, reason: 'frozen' }; // 꽁꽁 얼면 순간이동도 못 함
+    if (st.type === 'blink' && p.blinkCd > 0) return { ok: false, reason: 'cooldown', left: p.blinkCd }; // 순간이동 쿨타임
 
     // 가디언 방벽: 고른 곳은 "벽을 세울 방향" (원의 중심은 내 자리)
     let wallAim = p.facing || 0;
@@ -140,6 +147,7 @@ const Skills = (function () {
       p.kbT = 0;
       Collision.resolveCircle(p); // 벽 안에 떨어지면 가장 가까운 빈 곳으로
       if (st.dash) p.dashTimer = st.dash; // 새 STEP 3: LEVEL 3 MAX — 도착한 뒤 잠깐 더 빠르게
+      p.blinkCd = blinkCdOf(p);
       p.ambushUntil = (world.time || 0) + CONFIG.SKILL_FX.AMBUSH_SEC; // 새 STEP 4: 기습 (다음 첫 탄 1.5배)
       return { ok: true, from, to: { x: p.x, y: p.y }, level: st.level, dash: st.dash || 0 };
     }
@@ -477,6 +485,7 @@ const Skills = (function () {
     const ch = (a, b, unit) => (prev && a !== undefined && a === a && a !== b ? a + unit + ' → ' + b + unit : b + unit);
     const parts = [];
     parts.push((now.type === 'blink' ? '순간이동 반지름 ' : '반지름 ') + ch(prev && prev.r, now.r, 'm'));
+    if (now.cd !== undefined) parts.push('쿨타임 ' + ch(prev && prev.cd, now.cd, '초'));
     if (now.damage !== undefined) parts.push('피해 ' + ch(prev && prev.damage, now.damage, ''));
     if (now.healPerSec !== undefined) parts.push('1초에 ' + ch(prev && prev.healPerSec, now.healPerSec, '') + ' 회복');
     if (now.slowFactor !== undefined) {
@@ -505,6 +514,6 @@ const Skills = (function () {
     return parts.join(' · ');
   }
 
-  return { spec, stats, levelOf, describe, radiusOf, costOf, castRangeOf, canCast, clampTarget, cast, update, isShielded, inside, fortified,
+  return { spec, stats, levelOf, describe, radiusOf, costOf, castRangeOf, blinkCdOf, canCast, clampTarget, cast, update, isShielded, inside, fortified,
     wallHitT, inArc, behindWall, wallHalf, updateAuras, shotOverride };
 })();
